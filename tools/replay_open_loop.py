@@ -45,7 +45,7 @@ def replay(rows: list[dict[str, float]]) -> dict[str, float]:
 
     for index, row in enumerate(rows):
         # A row is the state at its own timestamp, so compare first and advance
-        # afterwards, fifty 1 us steps per logged sample.
+        # afterwards, LOG_EVERY_US plant steps per logged sample.
         errors_ia.append(plant.state.ia_a - row["ia_a"])
         errors_ib.append(plant.state.ib_a - row["ib_a"])
         errors_omega.append(plant.state.omega_rad_s - row["omega_rad_s"])
