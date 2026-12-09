@@ -20,3 +20,9 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - name: print the open loop agreement
         run: python3 tools/replay_open_loop.py
+      - name: print the dq agreement and the step study
+        run: |
+          python3 tools/replay_dq.py
+          python3 tools/replay_dq.py --dt 2.5e-7 --rows 40
+      - name: print the closed loop step response
+        run: python3 tools/run_closed_loop.py

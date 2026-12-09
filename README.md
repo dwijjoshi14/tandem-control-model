@@ -3,52 +3,89 @@
 A block diagram control model of the [TANDEM-SIM](https://github.com/dwijjoshi14/Tandem-Sim)
 haptic joint, built with free tools. No MATLAB, no Simulink, no licence.
 
-**Status: day 1 of 5.** The reference plant is written and checked, open loop,
-against TANDEM-SIM's own plant. The block diagram is day 2 and is not in this
-repository yet, because Scilab cannot be installed in the environment this was
-built in (see [docs/toolchain.md](docs/toolchain.md)). Nothing here has been
-measured on hardware, and the repository says so wherever a number appears.
+**Status: day 2 of 5.** The reference plant is checked open loop against
+TANDEM-SIM's own plant. The same motor is written a second time in the rotor
+frame (d, q), and a position, velocity and current cascade runs over it. The
+Xcos block diagram is not here: the free Scilab build available to this
+repository has no diagram editor and cannot read or write a `.zcos` file. The
+attempt and its evidence are in [docs/toolchain.md](docs/toolchain.md). Nothing
+here has been measured on hardware, and the repository says so wherever a number
+appears.
 
 ## What is here
 
 | Path | What it is |
 | --- | --- |
 | `model/plant.py` | three phase plant, 1 us forward Euler, no dependencies |
+| `model/dq_plant.py` | the same motor in the rotor frame, average voltage input |
+| `model/frames.py` | Clarke and Park conversions, amplitude invariant |
+| `model/control.py` | position, velocity and current blocks, and the loop that runs them |
 | `params/joint.json` | every constant, with its source or its ASSUMED mark |
 | `data/twin_open_loop.csv` | the twin's own response to three fixed duty ratios |
 | `tools/twin_open_loop_probe.cpp` | the probe that produced that fixture |
-| `tools/replay_open_loop.py` | replays the fixture through the Python plant |
-| `tests/test_plant.py` | 8 tests: identities, a step response, the replay |
-| `docs/results.md` | what today's numbers are, and what they are not |
+| `tools/replay_open_loop.py` | replays the fixture through the phase plant |
+| `tools/replay_dq.py` | replays it through the dq plant, and shows the gap is the step |
+| `tools/run_closed_loop.py` | runs a position step through the cascade |
+| `tests/` | 28 tests: identities, block arithmetic, the fixture, the closed loop |
+| `docs/results.md` | what the numbers are, and what they are not |
 
-## The open loop check
+## Three checks, in order of strength
 
-The point of day 1 is that two implementations of the same equations agree
-before anything is built on top of them. `tools/twin_open_loop_probe.cpp` drives
+**The phase plant against the twin.** `tools/twin_open_loop_probe.cpp` drives
 TANDEM-SIM's `IdealPlant` with three fixed duties, no controller, and logs phase
 current, speed and angle. `tools/replay_open_loop.py` feeds the same duties to
-`model/plant.py` and compares, sample by sample.
+`model/plant.py` and compares, sample by sample: 7 parts per million of the peak
+current. That residual is the fixture's three decimal duties against the twin's
+single precision ones.
+
+**The dq plant against the same fixture.** `tools/replay_dq.py` asks whether the
+motor written as two currents and a rotation lands on the same numbers: 7.54e-03 A
+peak phase current error, 0.11 percent of the 6.6 A peak. This gap cannot go to
+zero at a fixed step, because the dq plant holds the rotor frame still for one
+1 us step and the phase plant lets it turn. So the script can halve the step:
 
 ```
-phase A current  rms 8.766e-06 A   peak 4.919e-05 A   (peak current 6.629 A)
-speed            peak 8.779e-04 rad/s                  (peak speed 163.85 rad/s)
-angle            peak 9.120e-07 rad
+1 us      dq against phase plant  3.014e-03 A
+250 ns                            7.530e-04 A
+62.5 ns                           1.882e-04 A
 ```
 
-That is 7 parts per million of the peak current, and the residual is the
-fixture's three decimal duty ratios against the twin's single precision ones,
-not a difference in the physics. The test asserts a bar tight enough that a real
-model difference would fail it.
+Four times the resolution, four times less gap. That is a discretisation. A
+model difference would not shrink, and the test fails if it does not shrink.
 
-What this does **not** show: that either model is right. If both were wrong the
-same way the check would still pass. It is a regression guard on the parameter
-set and the conventions, and nothing more.
+**The controller against the fixture.** `CascadeLoop.run` takes the same three
+duty vectors with the controller bypassed. Worst phase current error over the 80
+samples: 7.54e-03 A, the same as the dq plant alone. So the frame conversions and
+the split into three rates did not change the plant they were built on.
+
+## The controller
+
+| Loop | Rate | Block | Gains |
+| --- | --- | --- | --- |
+| position | 1 kHz | proportional | 98.17 1/s |
+| velocity | 2 kHz | PI | 0.01254 A/(rad/s), 0.05452 A/rad |
+| current, d and q | 20 kHz | PI | 2.4127 V/A, 2742.6 V/(A s) |
+
+The gains are designed from `params/joint.json`, not tuned by eye: `kp = L wc`
+and `ki = R wc` cancel the winding pole and leave `wc/s`, with `wc` at 1.5 kHz.
+The velocity loop cancels the mechanical pole the same way at 40 Hz, and the
+position gain places the closed loop at 0.8 damping. Voltage is limited as a
+circle at `bus / sqrt(3)`, the linear range of the bridge, and the current
+reference is limited at 6 A. The integral holds instead of winding up when the
+output is at a limit.
+
+A 0.2 rad position step settles to 2 percent in 41 ms with 4.47 percent
+overshoot, no steady error and a peak of 0.63 V. That is a simulation of a
+model, not a measurement of a motor, and the step is small enough that the
+bridge never leaves its linear range.
 
 ## Run it
 
 ```bash
 python3 -m unittest discover -s tests -v
 python3 tools/replay_open_loop.py
+python3 tools/replay_dq.py
+python3 tools/run_closed_loop.py
 ```
 
 Python 3.12, standard library only. To regenerate the fixture you need a
@@ -65,9 +102,9 @@ g++ -std=c++20 -O2 -I sim/include tools/twin_open_loop_probe.cpp \
 | Day | Work | State |
 | --- | --- | --- |
 | 1 | plant, parameters, open loop check against the twin | done |
-| 2 | Xcos block diagram of the same plant, checked against this plant | not started |
-| 3 | controller blocks at the twin's gains, delay case reproduced | not started |
-| 4 | hardware in the loop note, marked unverified | not started |
+| 2 | dq average plant, controller blocks, fixture through the loop | done |
+| 3 | Xcos block diagram, on a machine with a display | blocked, no Xcos in this build |
+| 4 | delay, back EMF feed forward, the twin's own gains | not started |
 | 5 | results, figures, CI cross check | not started |
 
 Every day ends with a commit and with the numbers it produced written down.
