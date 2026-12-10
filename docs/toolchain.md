@@ -53,23 +53,52 @@ What is not there, checked one by one:
 A `.zcos` file is a zip with `content.xml` and `dictionary/dictionary.ser`.
 Writing one by hand and never opening it would be exactly the blind file this
 repository refuses to ship: a diagram that no tool has parsed is a claim, not an
-artefact. So the diagram is not in the repository yet.
+artefact.
 
-## Day 3 prerequisite: a machine with a display
+## Day 3: the solver runs without a display after all
 
-1. Install Scilab with Xcos from scilab.org (free, no licence, no account) on a
-   desktop with a screen. The GUI build is the one that has the editor.
-2. Build the day 2 diagram there: the dq plant and the three loops, with the
-   same constants as `params/joint.json`.
-3. Save it as `xcos/tandem_joint.zcos`, open it, and run it once from the Xcos
-   menu. Record the exact version and the download link in this file in the same
-   commit that adds the diagram.
-4. Export the response to CSV (`scilab -nw -f script.sce` on that machine) and
-   compare it with `model/control.py` at the same reference and the same limit.
-   A diagram that has only been looked at is not checked.
+Day 2 stopped one step too early. The editor is missing, but the solver is not,
+and a diagram does not need the editor to exist. Three facts changed the day:
 
-Until that commit exists, the day 2 numbers are Python numbers, and the README
-says so.
+- `scicos_simulate` runs in `scilab-cli` once `loadXcosLibs()` has loaded the
+  block libraries. Without that call it fails on the first block it meets
+  (`Unknown block GENSIN_f`). With it, a diagram simulates.
+- Every block in the palette is also a function that returns the block. For
+  example `CONST_m('define')`, `SUMMATION('define')`, `DLR('define')`,
+  `SampleCLK('define')`, `INTEGRAL_f('define')`, `TOWS_c('define')` and
+  `CLKSPLIT_f('define')` all work here. Blocks and links are mlist structures, so
+  a script can build a whole diagram, with no editor and no mouse.
+- `save(file, 'scs_m')` writes the diagram in the container Scilab 6 uses
+  (HDF5), and `load(file, 'scs_m')` reads it back. That is a round trip the
+  script performs on itself before it simulates: the picture that runs is the
+  picture that was written to disk.
+
+So the diagram is built by code and run by the real Xcos solver:
+
+```bash
+scilab-cli -f xcos/build_tandem_joint.sce -quit
+```
+
+That prints 42 blocks and 56 links, saves and reloads `xcos/tandem_joint.sod`,
+simulates 0.6 s in about a second and writes `data/xcos_step.csv`. The result is
+in [results.md](results.md), day 3. The `.sod` is 1.2 MB, nearly all of it block
+graphics, so it is a build product and it is gitignored, like a compiled binary.
+The script that makes it is the artefact.
+
+What is still out of reach in this container, and what it costs:
+
+| Item | State | Effect |
+| --- | --- | --- |
+| the diagram editor | absent, no GUI binary | the diagram cannot be drawn by hand, only by script |
+| `xcosDiagramToScilab` | refuses in `-nwni` mode | a `.zcos` or `.xcos` file cannot be read here |
+| the `.zcos` writer | part of the Java layer, absent | the saved file is `.sod`, not `.zcos` |
+| opening the diagram on screen | needs a display | layout, colours and labels are untested |
+
+The block positions in the script are chosen so a person can read the diagram
+when it is opened in the editor: reference and loops on the left, plant on the
+right, clocks along the bottom. That layout has not been looked at, because
+there is nothing here to look at it with. It is the one claim on this page that
+no check supports.
 
 ## Why the numbers live in Python
 
