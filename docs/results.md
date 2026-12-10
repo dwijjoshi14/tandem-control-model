@@ -48,6 +48,7 @@ figures in the source parameter table, not a different motor.
 - No controller, no delay, no bilateral pair, no hardware in the loop.
 - The dataset is a simulation of a simulation. Nothing here is a measurement.
 
+
 ## Day 2, 2026-12-09
 
 ### The same motor in the rotor frame
@@ -124,8 +125,77 @@ move the plant, which is what this check is for.
   quantisation, no filter in the loop.
 - The cascade is not checked against the twin's own controller gains. Day 4
   does that; until then these are gains chosen by design formula.
-- There is no Xcos diagram. Scilab installs and runs headless, but this build
-  has no diagram editor and cannot read or write a `.zcos` file. See
-  `docs/toolchain.md` for the evidence and for what day 3 needs.
+- There is no Xcos diagram on this day. Day 3 adds one; see below.
 - Nothing here is measured on hardware. A 0.2 rad step in a model is not a
   haptic result, and no part of this repository has touched a motor.
+
+## Day 3, 2026-12-10
+
+### The diagram
+
+`xcos/build_tandem_joint.sce` builds the same model in Xcos blocks and runs it
+with the Xcos solver. Nothing was drawn by hand and no display was involved.
+
+| Item | Value |
+| --- | --- |
+| Blocks | 42 |
+| Links | 56 |
+| Clocks | 1 kHz position, 2 kHz velocity, 20 kHz current, 200 Hz log |
+| Plant | continuous dq, run at the solver's 1 us maximum step |
+| Logged | position, speed, q current, q voltage, one row per 5 ms |
+| Wall clock | 1.2 s for 0.6 s of simulated time |
+
+The three loops are `DLR` blocks, which hold a discrete transfer function and
+are clocked. The current loop is written as the exact z form of the Python block,
+`H(z) = ((kp + ki dt) z - kp) / (z - 1)`, so the two recursions are the same
+equation and not two tunings of it. The plant is the same four state equations as
+`model/dq_plant.py`, built from `INTEGRAL_f`, `GAINBLK_f`, `SUMMATION` and
+`PRODUCT` blocks, with the cross coupling and the back EMF as explicit terms.
+
+### The step, both tools
+
+0.2 rad reference, 0.6 s, both traces sampled on the same 5 ms grid.
+
+| Metric | Xcos | Python | Gap |
+| --- | --- | --- | --- |
+| Final position | 0.199997 rad | 0.199997 rad | 4.24e-08 rad |
+| Overshoot | 4.4569 percent | 4.4546 percent | 2.24e-03 percent |
+| Settled to 2 percent | 40.0 ms | 40.0 ms | under one grid step |
+| Peak q current on this grid | 0.055686 A | 0.055682 A | 4.23e-06 A |
+| Peak q voltage | 0.629158 V | 0.629224 V | 6.68e-05 V |
+
+Worst sample by sample difference over the 120 shared rows:
+
+| Channel | Worst difference | Of what |
+| --- | --- | --- |
+| Position | 9.07e-06 rad | 4.5e-05 of the 0.2 rad step |
+| Speed | 1.26e-03 rad/s | 9.5e-05 of the 13.2 rad/s peak |
+| q axis current | 4.85e-06 A | 2.1e-05 of the 0.2323 A spike |
+| q axis voltage | 6.68e-05 V | 1.1e-04 of the 0.63 V peak |
+
+The gap that remains is the solver: the Xcos plant is integrated adaptively with
+a 1 us ceiling, the Python plant takes a fixed 1 us Euler step. Two different
+integrators on the same equations cannot land on the same bits, and the test
+bars sit at roughly twice these numbers.
+
+### The peak current depends on the log grid
+
+Day 2 reported a peak q current of 0.2323 A. That run logged every 0.2 ms. The
+same run peaks at 0.1926 A on a 1 ms grid, 0.1414 A on a 2 ms grid and 0.0557 A
+on the 5 ms grid above, because the current spikes for a few milliseconds and a
+sampler cannot see what it skips. All of those numbers are of one curve. That is
+why the comparison puts both traces on one grid first: two traces, two grids and
+one difference would be a measurement of the grids, not of the model.
+
+### What day 3 does not show
+
+- No current limit, no vector voltage limit and no anti wind up in the diagram.
+  None of the three acts in this step: 0.63 V of 20.78 V and 0.19 A of 6 A. The
+  Python tests cover them by forcing smaller limits, and the diagram does not.
+- No delay, no back EMF feed forward, no sensor noise, no quantisation. Day 4.
+- The diagram file is `xcos/tandem_joint.sod`, the HDF5 container Scilab 6
+  writes. It is not a `.zcos` zip, because this build has no Java editor to write
+  one. It is 1.2 MB of graphics and model data, so it is not committed; the
+  script writes it in a second. `load` and `scicos_simulate` read and run it
+  here; a machine with a display has not opened it.
+- Nothing here is measured on hardware.
