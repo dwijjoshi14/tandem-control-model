@@ -26,3 +26,5 @@ jobs:
           python3 tools/replay_dq.py --dt 2.5e-7 --rows 40
       - name: print the closed loop step response
         run: python3 tools/run_closed_loop.py
+      - name: compare the Xcos diagram with the Python model
+        run: python3 tools/compare_xcos.py
