@@ -73,6 +73,8 @@
     "control_window_s": 5e-05,
     "current_loop_hz": 20000,
     "velocity_loop_hz": 2000,
-    "position_loop_hz": 1000
+    "position_loop_hz": 1000,
+    "transport_delay_s": 5e-05,
+    "transport_delay_note": "Twin docs/spec.md: duty applies at the window start, current is latched at the window centre, the firmware tick runs at the window end, so a sample is acted on 25 to 75 us later, mean 50 us, one control window. Modelled as one window of delay on the commanded voltage."
   }
 }

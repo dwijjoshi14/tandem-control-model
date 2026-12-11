@@ -4,6 +4,8 @@ This is a simulation of a model. Nothing here is a measurement of a motor.
 
 usage:
     python3 tools/run_closed_loop.py [--step 0.2] [--seconds 0.6]
+                                     [--delay-ms 0.05] [--no-feedforward]
+                                     [--gains design|twin]
 """
 
 from __future__ import annotations
@@ -24,11 +26,19 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--step", type=float, default=0.2, help="position step in rad")
     parser.add_argument("--seconds", type=float, default=0.6)
+    parser.add_argument("--delay-ms", type=float, default=0.05,
+                        help="transport delay in ms, a whole number of 50 us windows")
+    parser.add_argument("--no-feedforward", action="store_true",
+                        help="run without the back EMF and coupling feed forward")
+    parser.add_argument("--gains", choices=["design", "twin"], default="design",
+                        help="design formula gains, or the twin's own gains")
     args = parser.parse_args(argv[1:])
 
     params = load_params()
-    gains = CascadeGains.from_design(params)
-    loop = CascadeLoop(params, gains)
+    gains = (CascadeGains.from_design(params) if args.gains == "design"
+             else CascadeGains.from_twin(params))
+    loop = CascadeLoop(params, gains, transport_delay_s=args.delay_ms * 1e-3,
+                       feed_forward=not args.no_feedforward)
     trace = loop.run(args.step, args.seconds, log_every_s=2e-4)
 
     final = trace[-1]
@@ -42,6 +52,9 @@ def main(argv: list[str]) -> int:
     print(f"       velocity kp {gains.velocity_kp_a_per_rad_s:.5f} A/(rad/s), ki {gains.velocity_ki_a_per_rad:.5f} A/rad")
     print(f"       position kp {gains.position_kp_1_per_s:.2f} 1/s")
     print(f"       limits  {gains.current_limit_a:.1f} A, {gains.voltage_limit_v:.2f} V")
+    print(f"       delay   {loop.transport_delay_s * 1e6:.1f} us "
+          f"({loop.delay.windows} control windows), feed forward "
+          f"{'on' if loop.feed_forward else 'off'}")
     print()
     print(f"position step {args.step:.3f} rad over {args.seconds:.2f} s")
     print(f"  final position      {final.theta_rad:.6f} rad   error {args.step - final.theta_rad:+.2e} rad")
