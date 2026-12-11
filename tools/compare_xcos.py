@@ -1,9 +1,10 @@
 """Compare the Xcos step response with the Python cascade controller.
 
 data/xcos_step.csv is written by xcos/build_tandem_joint.sce: the block diagram
-of the dq plant and the three loops, run by the Xcos solver at a 1 us step. This
-script runs the Python cascade at the same reference and the same limits and
-puts the two side by side.
+of the dq plant and the three loops, with the 50 us transport delay and the feed
+forward, run by the Xcos solver at a 1 us step. This script runs the Python
+cascade at the same reference, the same limits, the same delay and the same feed
+forward, and puts the two side by side.
 
 The two are the same equations in two tools, not a measurement. Agreement here
 is a regression guard on the diagram: it says the block diagram has not drifted

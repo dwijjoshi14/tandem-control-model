@@ -6,8 +6,9 @@ solver. CI cannot run Scilab, so the fixture is committed and these tests
 compare it with the Python cascade at the same reference and the same 5 ms grid.
 
 The bars are set where a real difference between the two models would fail, not
-where the numbers happen to land today. The measured worst case is 9.1e-06 rad
-on position and 4.9e-06 A on q axis current.
+where the numbers happen to land today. With the day 4 delay and feed forward in
+both, the measured worst case is 1.01e-05 rad on position and 8.7e-06 A on q
+axis current.
 
 Nothing here is a measurement of a motor.
 """
@@ -25,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 from compare_xcos import compare, load_xcos, python_at  # noqa: E402
+from model.control import delay_from_params  # noqa: E402
 from model.plant import load_params  # noqa: E402
 
 BUILD_SCRIPT = ROOT / "xcos" / "build_tandem_joint.sce"
@@ -100,6 +102,13 @@ class DiagramTest(unittest.TestCase):
         magic = DIAGRAM.read_bytes()[:8]
         self.assertEqual(magic, b"\x89HDF\r\n\x1a\n", "not a Scilab 6 HDF5 diagram")
         self.assertGreater(DIAGRAM.stat().st_size, 100_000)
+
+    def test_script_copies_the_transport_delay(self) -> None:
+        """One control window in the diagram is one control window in the model."""
+        text = BUILD_SCRIPT.read_text(encoding="utf-8")
+        match = re.search(r"^T_DELAY\s*=\s*([0-9.eE+-]+);", text, re.MULTILINE)
+        self.assertIsNotNone(match, "T_DELAY not found in the build script")
+        self.assertAlmostEqual(float(match.group(1)), delay_from_params(), delta=1e-12)
 
     def test_script_copies_the_parameters(self) -> None:
         """The numbers in the block diagram are the numbers in joint.json.
