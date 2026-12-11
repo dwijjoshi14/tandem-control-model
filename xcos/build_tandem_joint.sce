@@ -5,6 +5,11 @@
 // params/joint.json. Runs it with the Xcos solver and writes the response to
 // data/xcos_step.csv.
 //
+// Day 4 adds two blocks the loops did not have: one control window of transport
+// delay on the commanded dq voltage, as a clocked 1/z, and the back EMF and
+// cross coupling feed forward, which is the same three terms the twin's firmware
+// adds and the same function model/control.py runs.
+//
 // This runs without a display. It uses the Scilab 6.1 command line build, which
 // has the solver and the block libraries but not the diagram editor. The
 // diagram is saved in Xcos's own HDF5 container (tandem_joint.sod), which
@@ -35,6 +40,7 @@ T_POS = 1e-3;             // s, position loop period
 T_VEL = 5e-4;             // s, velocity loop period
 T_CUR = 5e-5;             // s, current loop period
 T_LOG = 5e-3;             // s, the CSV grid
+T_DELAY = 5e-5;           // s, one control window, twin docs/spec.md timing
 WC = 2 * %pi * 1500;      // rad/s, current loop target
 WV = 2 * %pi * 40;        // rad/s, velocity loop target
 ZETA = 0.8;               // position loop damping
@@ -145,6 +151,22 @@ function b = dpi(kp, ki, dt, x, y)
   b = at(b, x, y);
 endfunction
 
+// One control window of delay, H(z) = 1/z. Clocked at the current loop rate,
+// so the voltage the loop computes at one tick is the voltage the bridge applies
+// at the next, which is the mean of the twin's 25 to 75 us sample to actuation.
+function b = dunit(x, y)
+  num = poly(1, 'z', 'coeff');
+  den = poly([0, 1], 'z', 'coeff');
+  H = cont_frm(num, den);
+  A = H(2); B = H(3); C = H(4); D = H(5);
+  b = mk('DLR');
+  b.model.rpar = [A(:); B(:); C(:); D(:)];
+  b.model.dstate = zeros(size(A, 1), 1);
+  b.model.dep_ut = [%t %f];
+  b.graphics.exprs = [sci2exp(num); sci2exp(den)];
+  b = at(b, x, y);
+endfunction
+
 // A discrete proportional gain, H(z) = kp.
 function b = dgain(kp, x, y)
   num = poly(kp, 'z', 'coeff');
@@ -187,6 +209,15 @@ B = struct();
 [objs, B.e_id]  = add(objs, sumn([1, -1], 760, 320));  // 0 - id
 [objs, B.p_iq]  = add(objs, dpi(KP_CUR, KI_CUR, T_CUR, 900, 180)); // vq, 20 kHz
 [objs, B.p_id]  = add(objs, dpi(KP_CUR, KI_CUR, T_CUR, 900, 320)); // vd, 20 kHz
+
+// Feed forward: vd needs -L we iq and vq needs +L we id + lambda we, which are
+// the negatives of the terms the plant's own sums carry.
+[objs, B.s_ffd] = add(objs, gain(-1, 1040, 440));       // -L we iq
+[objs, B.s_ffq] = add(objs, sumn([1, 1], 1040, 640));  // +L we id + lambda we
+[objs, B.s_vd]  = add(objs, sumn([1, 1], 1140, 380));  // PI d + feed forward
+[objs, B.s_vq]  = add(objs, sumn([1, 1], 1140, 520));  // PI q + feed forward
+[objs, B.dz_d]  = add(objs, dunit(1260, 380));         // one window of delay, 20 kHz
+[objs, B.dz_q]  = add(objs, dunit(1260, 520));
 
 // Plant, continuous in the rotor frame.
 [objs, B.p_we]   = add(objs, gain(P_POLES, 820, 520));  // omega -> omega_e
@@ -237,15 +268,26 @@ objs($ + 1) = lk([B.i_d, 1], [B.e_id, 2], 1);
 objs($ + 1) = lk([B.e_iq, 1], [B.p_iq, 1], 1);
 objs($ + 1) = lk([B.e_id, 1], [B.p_id, 1], 1);
 
+// controller output, feed forward, delay
+objs($ + 1) = lk([B.p_id, 1], [B.s_vd, 1], 1);
+objs($ + 1) = lk([B.s_ffd, 1], [B.s_vd, 2], 1);
+objs($ + 1) = lk([B.p_iq, 1], [B.s_vq, 1], 1);
+objs($ + 1) = lk([B.s_ffq, 1], [B.s_vq, 2], 1);
+objs($ + 1) = lk([B.s_vd, 1], [B.dz_d, 1], 1);
+objs($ + 1) = lk([B.s_vq, 1], [B.dz_q, 1], 1);
+objs($ + 1) = lk([B.g_lq, 1], [B.s_ffd, 1], 1);
+objs($ + 1) = lk([B.g_ld, 1], [B.s_ffq, 1], 1);
+objs($ + 1) = lk([B.g_lam, 1], [B.s_ffq, 2], 1);
+
 // d axis current
-objs($ + 1) = lk([B.p_id, 1], [B.s_d, 1], 1);
+objs($ + 1) = lk([B.dz_d, 1], [B.s_d, 1], 1);
 objs($ + 1) = lk([B.g_rd, 1], [B.s_d, 2], 1);
 objs($ + 1) = lk([B.g_lq, 1], [B.s_d, 3], 1);
 objs($ + 1) = lk([B.s_d, 1], [B.g_d, 1], 1);
 objs($ + 1) = lk([B.g_d, 1], [B.i_d, 1], 1);
 
 // q axis current, with the back EMF term
-objs($ + 1) = lk([B.p_iq, 1], [B.s_q, 1], 1);
+objs($ + 1) = lk([B.dz_q, 1], [B.s_q, 1], 1);
 objs($ + 1) = lk([B.g_rq, 1], [B.s_q, 2], 1);
 objs($ + 1) = lk([B.g_ld, 1], [B.s_q, 3], 1);
 objs($ + 1) = lk([B.g_lam, 1], [B.s_q, 4], 1);
@@ -277,12 +319,12 @@ objs($ + 1) = lk([B.i_q, 1], [B.g_rq, 1], 1);
 objs($ + 1) = lk([B.i_th, 1], [B.l_th, 1], 1);
 objs($ + 1) = lk([B.i_w, 1], [B.l_w, 1], 1);
 objs($ + 1) = lk([B.i_q, 1], [B.l_iq, 1], 1);
-objs($ + 1) = lk([B.p_iq, 1], [B.l_vq, 1], 1);
+objs($ + 1) = lk([B.dz_q, 1], [B.l_vq, 1], 1);   // the voltage the plant is given
 
 // clocks
 objs = fan(objs, B.clk1, 1, [B.p_pos, 1]);
 objs = fan(objs, B.clk2, 1, [B.p_vel, 1]);
-objs = fan(objs, B.clk3, 1, [B.p_iq, 1; B.p_id, 1]);
+objs = fan(objs, B.clk3, 1, [B.p_iq, 1; B.p_id, 1; B.dz_d, 1; B.dz_q, 1]);
 objs = fan(objs, B.clk4, 1, [B.l_th, 1; B.l_w, 1; B.l_iq, 1; B.l_vq, 1]);
 
 // -------------------------------------------------------------------- build
@@ -306,6 +348,7 @@ end
 printf('diagram: %d blocks, %d links\n', nblk, nlnk);
 printf('gains: position %.4f 1/s, velocity %.6f A/(rad/s) %.6f A/rad\n', KP_POS, KP_VEL, KI_VEL);
 printf('       current %.4f V/A, %.1f V/(A s)\n', KP_CUR, KI_CUR);
+printf('       transport delay %.1f us, feed forward on\n', T_DELAY * 1e6);
 
 xcosdir = get_absolute_file_path('build_tandem_joint.sce');
 root = xcosdir + '..' + filesep();
