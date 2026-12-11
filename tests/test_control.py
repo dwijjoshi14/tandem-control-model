@@ -25,7 +25,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
-from model.control import CascadeGains, CascadeLoop, PIController  # noqa: E402
+from model.control import (TRANSPORT_DELAY_S, CascadeGains, CascadeLoop, PIController,  # noqa: E402
+                           TWIN_CURRENT_KP_V_PER_A, TWIN_CURRENT_KI_V_PER_A_S,
+                           TWIN_POSITION_KP_PER_S, TWIN_VELOCITY_KI_A_PER_RAD,
+                           TWIN_VELOCITY_KP_A_PER_RAD_S, TransportDelay,
+                           back_emf_feed_forward, delay_from_params)
+from model.dq_plant import DqAveragePlant  # noqa: E402
 from model.frames import limit_vector  # noqa: E402
 from model.plant import load_params  # noqa: E402
 from replay_open_loop import read_fixture  # noqa: E402
@@ -119,12 +124,115 @@ class CascadeTest(unittest.TestCase):
                                  gains.voltage_limit_v + 1e-9)
 
     def test_a_small_current_limit_holds_the_q_current(self) -> None:
+        """The clamp is on the reference, and that is what this pins.
+
+        The current itself can pass the clamp for a few hundred microseconds: it
+        is a current in an inductor with a 50 us delayed voltage behind it and
+        the feed forward acting on a speed that changed. Measured peak here is
+        0.0603 A against the 0.05 A reference, 20.6 percent, so the bar is 0.07.
+        A limiter that had stopped working would not land near 0.06.
+        """
         params = load_params()
         gains = CascadeGains.from_design(params)
         limited = CascadeGains(**{**gains.__dict__, "current_limit_a": 0.05})
         trace = CascadeLoop(params, limited).run(POSITION_STEP_RAD, 0.1, 2e-4)
-        self.assertLessEqual(max(abs(s.iq_a) for s in trace), 0.06)
-        self.assertLess(max(abs(s.iq_reference_a) for s in trace), 0.051)
+        self.assertLessEqual(max(abs(s.iq_reference_a) for s in trace), 0.0501)
+        self.assertLessEqual(max(abs(s.iq_a) for s in trace), 0.07)
+
+
+class TransportDelayTest(unittest.TestCase):
+    """The block from current loop output to plant input."""
+
+    def test_one_window_holds_the_command_for_one_tick(self) -> None:
+        delay = TransportDelay(1)
+        self.assertEqual(delay.step(1.0, 2.0), (0.0, 0.0))
+        self.assertEqual(delay.step(3.0, 4.0), (1.0, 2.0))
+        self.assertEqual(delay.step(5.0, 6.0), (3.0, 4.0))
+
+    def test_two_windows_hold_it_for_two_ticks(self) -> None:
+        delay = TransportDelay(2)
+        delay.step(1.0, 2.0)
+        self.assertEqual(delay.step(3.0, 4.0), (0.0, 0.0))
+        self.assertEqual(delay.step(5.0, 6.0), (1.0, 2.0))
+
+    def test_zero_windows_is_transparent(self) -> None:
+        delay = TransportDelay(0)
+        self.assertEqual(delay.step(1.0, 2.0), (1.0, 2.0))
+
+    def test_a_partial_window_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            CascadeLoop(transport_delay_s=7e-5)
+
+    def test_the_default_is_the_value_in_the_parameter_set(self) -> None:
+        self.assertAlmostEqual(TRANSPORT_DELAY_S, delay_from_params(), delta=1e-12)
+
+    def test_the_loop_carries_one_window_by_default(self) -> None:
+        loop = CascadeLoop()
+        self.assertEqual(loop.delay.windows, 1)
+        self.assertTrue(loop.feed_forward)
+
+
+class FeedForwardTest(unittest.TestCase):
+    """The three terms the firmware adds, and what they buy."""
+
+    def test_the_terms_are_the_negatives_of_the_plant_coupling(self) -> None:
+        params = load_params()
+        vd, vq = back_emf_feed_forward(params, 100.0, 0.0, 0.0)
+        self.assertEqual(vd, 0.0)
+        self.assertAlmostEqual(vq, params.pole_pairs * 100.0 * params.flux_linkage_wb, places=12)
+        vd, _ = back_emf_feed_forward(params, 100.0, 0.0, 1.0)
+        self.assertAlmostEqual(vd, -params.pole_pairs * 100.0 * params.inductance_phase_h, places=12)
+
+    def test_feed_forward_holds_the_current_against_the_back_emf(self) -> None:
+        """One millisecond of plant with and without the voltage term.
+
+        Without it the q current falls like we lambda / L, which is 6000 A/s at
+        50 rad/s. With it only the resistive drop is left, 0.88 ms of time
+        constant, so the drift is a fraction of the free one.
+        """
+        params = load_params()
+
+        def drift(feed_forward: bool) -> float:
+            plant = DqAveragePlant(params)
+            plant.state.iq_a = 1.0
+            plant.state.omega_rad_s = 50.0
+            if feed_forward:
+                vd, vq = back_emf_feed_forward(params, plant.state.omega_rad_s,
+                                              plant.state.id_a, plant.state.iq_a)
+            else:
+                vd, vq = 0.0, 0.0
+            for _ in range(100):
+                plant.step(vd, vq, 1e-6)
+            return 1.0 - plant.state.iq_a
+
+        self.assertGreater(drift(False), 0.5)
+        self.assertLess(abs(drift(True)), 0.25 * abs(drift(False)))
+
+    def test_feed_forward_cuts_the_d_axis_current_in_the_step(self) -> None:
+        params = load_params()
+        without = CascadeLoop(params, feed_forward=False).run(POSITION_STEP_RAD, 0.1, 2e-4)
+        with_ff = CascadeLoop(params, feed_forward=True).run(POSITION_STEP_RAD, 0.1, 2e-4)
+        self.assertLess(max(abs(s.id_a) for s in with_ff),
+                        0.6 * max(abs(s.id_a) for s in without))
+
+
+class TwinGainsTest(unittest.TestCase):
+    """The twin's own gains, transplanted onto the same plant."""
+
+    def test_the_gains_are_the_firmware_numbers(self) -> None:
+        gains = CascadeGains.from_twin(load_params())
+        self.assertAlmostEqual(gains.current_kp_v_per_a, TWIN_CURRENT_KP_V_PER_A, places=12)
+        self.assertAlmostEqual(gains.current_ki_v_per_a_s, TWIN_CURRENT_KI_V_PER_A_S, places=9)
+        self.assertAlmostEqual(gains.velocity_kp_a_per_rad_s, TWIN_VELOCITY_KP_A_PER_RAD_S, places=12)
+        self.assertAlmostEqual(gains.velocity_ki_a_per_rad, TWIN_VELOCITY_KI_A_PER_RAD, places=12)
+        self.assertAlmostEqual(gains.position_kp_1_per_s, TWIN_POSITION_KP_PER_S, places=12)
+
+    def test_the_twin_gains_settle_the_same_step(self) -> None:
+        loop = CascadeLoop(gains=CascadeGains.from_twin(load_params()))
+        trace = loop.run(POSITION_STEP_RAD, 0.6, 2e-4)
+        self.assertLess(abs(trace[-1].theta_rad - POSITION_STEP_RAD), 1e-5)
+        peak = max(sample.theta_rad for sample in trace)
+        self.assertLess((peak - POSITION_STEP_RAD) / POSITION_STEP_RAD, 0.02)
 
 
 class FixtureThroughTheLoopTest(unittest.TestCase):
