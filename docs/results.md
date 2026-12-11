@@ -199,3 +199,138 @@ one difference would be a measurement of the grids, not of the model.
   script writes it in a second. `load` and `scicos_simulate` read and run it
   here; a machine with a display has not opened it.
 - Nothing here is measured on hardware.
+
+
+## Day 4, 2026-12-11
+
+### What the loop gained, and what each part is worth
+
+The twin timestamps its own control chain in `docs/spec.md`: the duty from the
+previous tick applies at the window start, the converter latches current at the
+window centre and the firmware tick runs at the window end. A sample is acted on
+25 to 75 us later, mean 50 us, one switching period. Day 4 puts that in the loop
+as one control window of delay on the commanded dq voltage, and adds the three
+feed forward terms `-we L iq`, `+we L id` and `+we lambda` that the firmware adds
+for the same reason.
+
+Each change is run on its own against the same plant and the same 0.2 rad step,
+so neither is credited with the other's effect:
+
+| Variant | Overshoot | Settled to 2 pct | Final error | Peak iq | Peak v |
+| --- | --- | --- | --- | --- | --- |
+| day 2 loop, no delay, no feed forward | 4.47 percent | 41.2 ms | 2.75e-06 rad | 0.2323 A | 0.629 V |
+| delay only, 50 us | 4.47 percent | 41.2 ms | 2.75e-06 rad | 0.2972 A | 0.411 V |
+| feed forward only | 1.83 percent | 22.2 ms | 1.98e-08 rad | 0.2438 A | 0.629 V |
+| delay and feed forward | 1.82 percent | 22.2 ms | 2.04e-08 rad | 0.2975 A | 0.437 V |
+| twin gains, delay and feed forward | no overshoot above the reference | 25.2 ms | 7.75e-14 rad | 1.0245 A | 0.925 V |
+
+The delay on its own moves almost nothing at this crossover, which is the point
+of measuring it before believing it: 50 us is 0.013 rad of phase at the 40 Hz
+velocity crossover and it does not reach the position loop. What it does change
+is the peak q current, 0.2323 to 0.2972 A, because the bridge holds zero for the
+first window and the current has to catch up in the second.
+
+The feed forward is worth more than the delay costs. It removes the back EMF
+term from the q axis error and the coupling term from the d axis, so the PI no
+longer spends its transient fighting the rotor's own voltage: overshoot falls
+from 4.47 to 1.82 percent and settling from 41.2 to 22.2 ms. The d axis peak
+current falls from 3.3e-04 to 1.4e-04 A with both blocks in. That is not a tuned
+loop beating an untuned one; the same gains run in both rows.
+
+### The twin's own gains
+
+`CascadeGains.from_twin` runs the twin's commissioned gains unchanged: current
+1.61 V/A and 1830 V/(A s), speed 0.0313 A/(rad/s) and 2.95 A/rad, position
+157 1/s. The firmware scales the speed gains by an inertia ratio and a crossover
+ratio, and both are exactly 1.0 for a bare rotor, so nothing is adjusted here.
+
+| Item | Design gains | Twin gains |
+| --- | --- | --- |
+| Current crossover | 1.5 kHz | 1.0 kHz |
+| Speed crossover | 40 Hz | 100 Hz |
+| Position gain | 98.17 1/s | 157 1/s |
+| Overshoot above the reference | 1.82 percent | none on this grid |
+| Settled to 2 percent | 22.2 ms | 25.2 ms |
+| Peak q current | 0.2975 A | 1.0245 A |
+| Peak d current | 1.4e-04 A | 2.0e-03 A |
+| Peak voltage | 0.437 V | 0.925 V |
+
+The twin's loop is stiffer and four times the current for no faster a step. That
+is the honest comparison: a faster inner loop buys disturbance rejection and
+costs current, and at 1.0 A of the 6 A limit neither is near a constraint here.
+The limits are this model's, 6 A and `bus / sqrt(3)`. The twin's own are wider,
+2.74 A on the speed output and 95 percent of `bus / sqrt(3)`, and copying them
+too would have made the comparison change two things at once.
+
+### The delay margin
+
+The delay is a design parameter here, so it can be swept. Whole control windows,
+design gains, feed forward on:
+
+| Windows | Delay | Overshoot | Settles to 2 pct | Peak iq | Peak v |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0 us | 1.83 percent | 22.2 ms | 0.2438 A | 0.629 V |
+| 1 | 50 us | 1.82 percent | 22.2 ms | 0.2975 A | 0.437 V |
+| 2 | 100 us | 1.81 percent | 22.2 ms | 0.3532 A | 0.697 V |
+| 3 | 150 us | 70.04 percent | never | 9.4799 A | 20.785 V |
+| 4 | 200 us | 49.05 percent | never | 11.8177 A | 20.785 V |
+| 8 | 400 us | 313.34 percent | never | 22.9152 A | 20.785 V |
+| 16 | 800 us | 266.59 percent | never | 42.3475 A | 20.785 V |
+
+The loop holds to 2 windows and does not settle at 3. Between 100 and 150 us of
+delay this cascade goes from a 22 ms step to a limit cycle that sits on the
+voltage circle, and the peak current grows with the delay after that because the
+voltage stays clipped. The twin's own chain is 50 us, so it has one window of
+margin in hand, not two.
+
+That margin is a property of these gains, not of the plant. The current loop is
+the one that turns first: at 1.5 kHz crossover, 150 us is 0.14 rad of phase, and
+the voltage limit is what the failure then leans on.
+
+### The diagram, rebuilt with both blocks
+
+`xcos/build_tandem_joint.sce` now builds 50 blocks and 69 links: the delay is a
+`DLR` holding `H(z) = 1/z` clocked at 20 kHz, and the feed forward is a gain of
+-1 on `L we iq`, a sum of `L we id` and `lambda we`, and two summing blocks
+between the PI outputs and the plant.
+
+| Metric | Xcos | Python | Gap |
+| --- | --- | --- | --- |
+| Final position | 0.200000 rad | 0.200000 rad | 2.32e-08 rad |
+| Overshoot | 1.7894 percent | 1.7882 percent | 1.23e-03 percent |
+| Settled to 2 percent | 20.0 ms | 20.0 ms | under one grid step |
+| Peak q current on this grid | 0.051367 A | 0.051360 A | 6.77e-06 A |
+| Peak q voltage | 0.428583 V | 0.428536 V | 4.72e-05 V |
+
+Worst sample by sample difference over the 120 shared rows: 1.01e-05 rad of
+position, 1.59e-03 rad/s of speed, 8.74e-06 A of q current, 4.72e-05 V of q
+voltage. The bars in `tests/test_xcos.py` sit where a real difference between the
+two models would fail, not where these numbers landed.
+
+### What day 4 does not show
+
+- The feed forward uses the true speed at the 20 kHz tick. The twin has a 2 kHz
+  velocity estimate and uses that, so its feed forward is up to 0.5 ms stale and
+  the model's is not. Both the Python loop and the diagram do the same thing, so
+  they agree with each other and both are optimistic about what the firmware can
+  know. The twin's own results put the cost of that at the load dip.
+- The delay is one whole window. The twin's chain is 25 to 75 us depending on
+  where in the window the sample lands, and a constant 50 us is the mean of that
+  spread, not its worst case. The sweep gives the trend at 50 us steps, not a
+  timing analysis.
+- No jitter, no sampling noise, no encoder quantisation, no dead time, no bus
+  ripple. The twin has all five by day 3 and this model has none of them, so its
+  limit cycle at 150 us starts later than it would with them in.
+- The twin's gains are run without the 10 ms speed command filter, because the
+  filter is on a speed step and this is a position step; the twin's own day 4
+  records the position loop as P into the 2 kHz PI with no reference filter, so
+  that is the same structure.
+- The current clamp is on the reference, not on the phase current. With a 0.05 A
+  clamp the measured peak is 0.0603 A, 20.6 percent over, during the first
+  hundreds of microseconds of the transient.
+- The diagram still has no current limit, no voltage circle and no anti wind up,
+  and it does not take the feed forward out of the PI's budget the way
+  `model/control.py` does. None of that acts in this step.
+- Nothing here is measured on hardware. A 0.2 rad step in a model, with a delay
+  taken from a document about a simulation and not from a measurement of a
+  converter, is a prediction about a model.
