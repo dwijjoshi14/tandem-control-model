@@ -26,11 +26,15 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 from compare_xcos import compare, load_xcos, python_at  # noqa: E402
-from model.control import delay_from_params  # noqa: E402
+from model.control import (TWIN_CURRENT_KI_V_PER_A_S, TWIN_CURRENT_KP_V_PER_A,  # noqa: E402
+                           TWIN_POSITION_KP_PER_S, TWIN_VELOCITY_KI_A_PER_RAD,
+                           TWIN_VELOCITY_KP_A_PER_RAD_S, delay_from_params)
 from model.plant import load_params  # noqa: E402
 
 BUILD_SCRIPT = ROOT / "xcos" / "build_tandem_joint.sce"
 DIAGRAM = ROOT / "xcos" / "tandem_joint.sod"
+DESIGN_CSV = ROOT / "data" / "xcos_step.csv"
+TWIN_CSV = ROOT / "data" / "xcos_step_twin.csv"
 
 EXPECTED_CHANNELS = ["time_s", "theta_rad", "omega_rad_s", "iq_a", "vq_v"]
 
@@ -55,6 +59,12 @@ class FixtureTest(unittest.TestCase):
 
     def test_one_row_per_five_milliseconds(self) -> None:
         rows = load_xcos()
+        self.assertEqual(len(rows), 121)
+        gaps = {round(b["time_s"] - a["time_s"], 9) for a, b in zip(rows, rows[1:])}
+        self.assertEqual(gaps, {5e-3})
+
+    def test_the_twin_gain_fixture_is_the_same_shape(self) -> None:
+        rows = load_xcos(TWIN_CSV)
         self.assertEqual(len(rows), 121)
         gaps = {round(b["time_s"] - a["time_s"], 9) for a, b in zip(rows, rows[1:])}
         self.assertEqual(gaps, {5e-3})
@@ -96,6 +106,47 @@ class AgreementTest(unittest.TestCase):
                                self.by_name["settled to 2 percent"].python, delta=5.0)
 
 
+class TwinGainAgreementTest(unittest.TestCase):
+    """Day 5: the same diagram, rebuilt on the twin's own gains.
+
+    The current is four times larger here, so the 5 ms grid cuts the spike into
+    fewer samples and the bar on q current is wider than the design set's. The
+    position and voltage bars are the same, because the same solver and the same
+    plant produce them.
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.gaps = dict(compare(load_xcos(TWIN_CSV), python_at(gains="twin"))[0])
+        cls.metrics = {metric.name: metric
+                       for metric in compare(load_xcos(TWIN_CSV), python_at(gains="twin"))[1]}
+
+    def test_position(self) -> None:
+        self.assertLess(self.gaps["theta_rad"], 2e-5,
+                        f"position differs by {self.gaps['theta_rad']:.2e} rad")
+
+    def test_speed(self) -> None:
+        self.assertLess(self.gaps["omega_rad_s"], 1e-2)
+
+    def test_q_current(self) -> None:
+        self.assertLess(self.gaps["iq_a"], 4e-4)
+
+    def test_q_voltage(self) -> None:
+        self.assertLess(self.gaps["vq_v"], 4e-4)
+
+    def test_settling_time(self) -> None:
+        metric = self.metrics["settled to 2 percent"]
+        self.assertAlmostEqual(metric.xcos, metric.python, delta=5.0)
+
+    def test_the_two_gain_sets_are_not_the_same_run(self) -> None:
+        """A copy of the design fixture under another name would fail here."""
+        design = load_xcos(DESIGN_CSV)
+        twin = load_xcos(TWIN_CSV)
+        peak_design = max(abs(row["iq_a"]) for row in design)
+        peak_twin = max(abs(row["iq_a"]) for row in twin)
+        self.assertGreater(peak_twin, 2.0 * peak_design)
+
+
 class DiagramTest(unittest.TestCase):
     @unittest.skipUnless(DIAGRAM.exists(), "the .sod is a build product, not committed")
     def test_saved_diagram_is_a_scilab_file(self) -> None:
@@ -109,6 +160,27 @@ class DiagramTest(unittest.TestCase):
         match = re.search(r"^T_DELAY\s*=\s*([0-9.eE+-]+);", text, re.MULTILINE)
         self.assertIsNotNone(match, "T_DELAY not found in the build script")
         self.assertAlmostEqual(float(match.group(1)), delay_from_params(), delta=1e-12)
+
+    def test_script_copies_the_twin_gains(self) -> None:
+        """The diagram labelled twin must carry the numbers the model calls twin."""
+        text = BUILD_SCRIPT.read_text(encoding="utf-8")
+        copied = {
+            "TWIN_KP_CUR": TWIN_CURRENT_KP_V_PER_A,
+            "TWIN_KI_CUR": TWIN_CURRENT_KI_V_PER_A_S,
+            "TWIN_KP_VEL": TWIN_VELOCITY_KP_A_PER_RAD_S,
+            "TWIN_KI_VEL": TWIN_VELOCITY_KI_A_PER_RAD,
+            "TWIN_KP_POS": TWIN_POSITION_KP_PER_S,
+        }
+        for name, expected in copied.items():
+            match = re.search(rf"^{name}\s*=\s*([0-9.eE+-]+);", text, re.MULTILINE)
+            self.assertIsNotNone(match, f"{name} not found in the build script")
+            self.assertAlmostEqual(float(match.group(1)), expected, delta=abs(expected) * 1e-3,
+                                   msg=f"{name} is {match.group(1)} in Scilab and {expected} in the model")
+
+    def test_the_script_builds_both_gain_sets(self) -> None:
+        text = BUILD_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('VARIANT = ["design", "twin"]', text)
+        self.assertIn("'xcos_step_' + tag + '.csv'", text)
 
     def test_script_copies_the_parameters(self) -> None:
         """The numbers in the block diagram are the numbers in joint.json.
