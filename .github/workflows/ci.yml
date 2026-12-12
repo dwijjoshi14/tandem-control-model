@@ -28,5 +28,11 @@ jobs:
         run: python3 tools/run_closed_loop.py
       - name: print the delay, the feed forward and the delay margin
         run: python3 tools/sweep_delay.py
-      - name: compare the Xcos diagram with the Python model
+      - name: check which loop the delay turns
+        run: python3 tools/delay_margin.py
+      - name: compare both Xcos diagrams with the Python model
         run: python3 tools/compare_xcos.py
+      - name: regenerate the figure and fail if the commit has drifted
+        run: |
+          python3 tools/make_figures.py
+          git diff --exit-code --stat -- docs/figures
