@@ -3,20 +3,25 @@
 A block diagram control model of the [TANDEM-SIM](https://github.com/dwijjoshi14/Tandem-Sim)
 haptic joint, built with free tools. No MATLAB, no Simulink, no licence.
 
-**Status: day 4 of 5.** The reference plant is checked open loop against
-TANDEM-SIM's own plant. The same motor is written a second time in the rotor
-frame (d, q), and a position, velocity and current cascade runs over it, with
-the twin's own 50 us sample to actuation delay and with back EMF and cross
-coupling feed forward. The Xcos block diagram is here too:
-`xcos/build_tandem_joint.sce` builds it from code, with the same delay and the
-same feed forward, and the Xcos solver runs it without a display on the same
-1 us step as the Python plant. Its step response agrees with the Python cascade
-to 1.01e-05 rad of position. The same diagram runs on the twin's gains, which is
-what day 4 added. What is still missing is the diagram editor and the `.zcos`
-writer, so the saved file is Xcos's HDF5 container and not a `.zcos` zip;
-[docs/toolchain.md](docs/toolchain.md) has the evidence either way. Nothing here
-has been measured on hardware, and the repository says so wherever a number
-appears.
+**Status: day 5 of 5, software complete.** The reference plant is checked open
+loop against TANDEM-SIM's own plant. The same motor is written a second time in
+the rotor frame (d, q), and a position, velocity and current cascade runs over
+it, with the twin's own 50 us sample to actuation delay and with back EMF and
+cross coupling feed forward. The Xcos block diagram is here too:
+`xcos/build_tandem_joint.sce` builds it from code twice, once on the gains the
+design formula gives and once on the gains the twin's firmware commissions, with
+the same delay and the same feed forward, and the Xcos solver runs both without a
+display on the same 1 us step as the Python plant. Each diagram agrees with the
+matching Python run to 1.0e-05 rad of position.
+
+![The 0.2 rad position step on both gain sets, what the delay costs, and which loop turns at 150 us](docs/figures/step_response.svg)
+
+The figure is written by `tools/make_figures.py`, which needs nothing but Python.
+CI regenerates it and fails if the committed file has drifted.
+
+What is still missing is the diagram editor, the `.zcos` writer and hardware:
+the saved file is Xcos's HDF5 container and not a `.zcos` zip, and nothing on
+this page has been measured on a motor.
 
 ## What is here
 
@@ -25,22 +30,25 @@ appears.
 | `model/plant.py` | three phase plant, 1 us forward Euler, no dependencies |
 | `model/dq_plant.py` | the same motor in the rotor frame, average voltage input |
 | `model/frames.py` | Clarke and Park conversions, amplitude invariant |
-| `model/control.py` | position, velocity and current blocks, and the loop that runs them |
+| `model/control.py` | position, velocity and current blocks, the delay, the feed forward, and the loop that runs them |
 | `params/joint.json` | every constant, with its source or its ASSUMED mark |
 | `data/twin_open_loop.csv` | the twin's own response to three fixed duty ratios |
 | `tools/twin_open_loop_probe.cpp` | the probe that produced that fixture |
 | `tools/replay_open_loop.py` | replays the fixture through the phase plant |
 | `tools/replay_dq.py` | replays it through the dq plant, and shows the gap is the step |
-| `tools/run_closed_loop.py` | runs a position step through the cascade, with or without each new block |
+| `tools/run_closed_loop.py` | runs a position step through the cascade, with or without each block |
 | `tools/sweep_delay.py` | what the delay and the feed forward each do, and the delay margin |
-| `xcos/build_tandem_joint.sce` | builds the block diagram, saves it, runs it, writes the CSV |
-| `xcos/tandem_joint.sod` | the diagram as Xcos saves it, written by the script, not committed |
-| `data/xcos_step.csv` | the diagram's step response, one row per 5 ms |
-| `tools/compare_xcos.py` | the diagram against the Python model, sample by sample |
-| `tests/` | 51 tests: identities, block arithmetic, the delay, the feed forward, the gains, the fixtures, the loops, the diagram |
+| `tools/delay_margin.py` | which loop the delay turns, and at how many windows |
+| `tools/make_figures.py` | writes `docs/figures/step_response.svg`, standard library only |
+| `xcos/build_tandem_joint.sce` | builds both diagrams, saves them, runs them, writes the CSVs |
+| `xcos/tandem_joint.sod`, `xcos/tandem_joint_twin.sod` | the diagrams as Xcos saves them, written by the script, not committed |
+| `data/xcos_step.csv` | the design-gain diagram's step response, one row per 5 ms |
+| `data/xcos_step_twin.csv` | the twin-gain diagram's step response, same grid |
+| `tools/compare_xcos.py` | each diagram against the Python model, sample by sample |
+| `tests/` | 68 tests: identities, block arithmetic, the delay, the feed forward, the gains, the margin, the fixtures, the loops, both diagrams, the figure |
 | `docs/results.md` | what the numbers are, and what they are not |
 
-## Four checks, in order of strength
+## Five checks, in order of strength
 
 **The phase plant against the twin.** `tools/twin_open_loop_probe.cpp` drives
 TANDEM-SIM's `IdealPlant` with three fixed duties, no controller, and logs phase
@@ -69,14 +77,40 @@ duty vectors with the controller bypassed. Worst phase current error over the 80
 samples: 7.54e-03 A, the same as the dq plant alone. So the frame conversions and
 the split into three rates did not change the plant they were built on.
 
-**The block diagram against the Python model.** The diagram is the same motor and
-the same three loops in Xcos blocks, clocked at 1 kHz, 2 kHz and 20 kHz, with
+**The block diagram against the Python model.** Each diagram is the same motor
+and the same three loops in Xcos blocks, clocked at 1 kHz, 2 kHz and 20 kHz, with
 the 50 us delay as a clocked `1/z` and the feed forward as the same three terms,
-run by the Xcos solver at a 1 us step. Against the Python cascade on the same
-5 ms grid: worst difference 1.01e-05 rad of position, 1.59e-03 rad/s of speed,
-8.74e-06 A of q axis current and 4.72e-05 V of q axis voltage. Overshoot
-1.7894 percent against 1.7882, settling the same 20.0 ms. Two tools, one set of
-equations, so this is a check on the diagram, not on the motor.
+run by the Xcos solver at a 1 us step. On the same 5 ms grid:
+
+| | design gains | twin gains |
+| --- | --- | --- |
+| Worst position difference | 1.01e-05 rad | 6.05e-06 rad |
+| Worst speed difference | 1.59e-03 rad/s | 4.35e-03 rad/s |
+| Worst q current difference | 8.74e-06 A | 1.68e-04 A |
+| Worst q voltage difference | 4.72e-05 V | 1.19e-04 V |
+| Overshoot, Xcos against Python | 1.7894 against 1.7882 percent | none above the reference, both |
+| Settled to 2 percent | 20.0 ms, both | 25.0 ms, both |
+
+Two tools, one set of equations, so this is a check on the diagram, not on the
+motor. The twin set's q current bar is wider because its peak is five times
+larger and a 5 ms sampler cuts the spike into fewer points.
+
+**Which loop the delay turns.** `tools/delay_margin.py` checks the day 4 claim
+that the inner current loop owns the delay margin, instead of repeating it. The
+delay adds `w tau` of phase at a loop's own crossover, and the plant there is
+already 90 degrees down:
+
+| Loop | Crossover | 1 window | 2 windows | 3 windows |
+| --- | --- | --- | --- | --- |
+| current, design | 1.5 kHz | 63 degrees left | 36 | 9 |
+| current, twin | 1.0 kHz | 72 degrees left | 54 | 36 |
+| velocity, design | 40 Hz | 89.3 degrees left | 88.6 | 87.8 |
+
+Then the same 150 us of delay with the current bandwidth swept and the speed and
+position gains held: at 1500 Hz the step never settles, at 1200 Hz it settles in
+22.2 ms, at 900 Hz in 22.2 ms and at 300 Hz in 21.4 ms. One number changed, so
+the current loop is what decides it. The twin's own gains, at 1.0 kHz, hold to 4
+windows where the design gains stop at 2.
 
 What the diagram does not have: the current limit, the voltage limit as a
 circle, anti wind up, and the PI budget that the feed forward takes out of in
@@ -105,7 +139,7 @@ commissions, quoted from `firmware/src/firmware.c`, 1.61 V/A and 1830 V/(A s) on
 the current, 0.0313 A/(rad/s) and 2.95 A/rad on the speed, 157 1/s on the
 position. The firmware scales the speed gains by an inertia ratio and a
 crossover ratio; both are exactly 1.0 for a bare rotor, so what runs here is
-what runs there.
+what runs there. Both diagrams carry the same four numbers.
 
 The loop carries two more things. One control window of delay on the commanded
 voltage, 50 us, which is the mean of the twin's own 25 to 75 us sample to
@@ -122,9 +156,12 @@ the twin's gains it settles in 25 ms with no overshoot above the reference and
 measurement of a motor, and the step is small enough that the bridge never
 leaves its linear range.
 
-The delay margin is 2 control windows. At 3 windows, 150 us, this cascade stops
-settling and the voltage sits on its limit, which is what `tools/sweep_delay.py`
-prints rather than argues.
+The delay margin is 2 control windows on the design gains and 4 on the twin's.
+At 3 windows, 150 us, the design cascade stops settling and the voltage sits on
+its limit. The current loop is the one that turns: 150 us is 1.41 rad of phase at
+its 1.5 kHz crossover, 81 of the 90 degrees the plant has already taken, and
+`tools/delay_margin.py` shows that lowering that crossover is what recovers the
+step.
 
 ## Run it
 
@@ -134,18 +171,22 @@ python3 tools/replay_open_loop.py
 python3 tools/replay_dq.py
 python3 tools/run_closed_loop.py
 python3 tools/sweep_delay.py
+python3 tools/delay_margin.py
 python3 tools/compare_xcos.py
+python3 tools/make_figures.py
 ```
 
 The block diagram needs Scilab 6.1 with the Xcos module, no display and no
-licence. It builds, saves, reloads and simulates the diagram in about a second:
+licence. It builds, saves, reloads and simulates both gain sets in about two
+seconds:
 
 ```bash
 scilab-cli -f xcos/build_tandem_joint.sce -quit
 ```
 
-It writes `xcos/tandem_joint.sod` and `data/xcos_step.csv`. Rebuild the two and
-the tests compare the fresh response with `model/control.py` again.
+It writes `xcos/tandem_joint.sod` and `xcos/tandem_joint_twin.sod`, plus
+`data/xcos_step.csv` and `data/xcos_step_twin.csv`. Rebuild them and the tests
+compare both fresh responses with `model/control.py` again.
 
 Python 3.12, standard library only. To regenerate the fixture you need a
 Tandem-Sim checkout and a C++20 compiler:
@@ -164,6 +205,15 @@ g++ -std=c++20 -O2 -I sim/include tools/twin_open_loop_probe.cpp \
 | 2 | dq average plant, controller blocks, fixture through the loop | done |
 | 3 | Xcos block diagram, built and run headless through the Xcos solver | done |
 | 4 | delay, back EMF feed forward, the twin's own gains | done |
-| 5 | results, figures, CI cross check | not started |
+| 5 | the current loop's delay margin, the twin-gain diagram, the figure, the final numbers | done |
 
 Every day ends with a commit and with the numbers it produced written down.
+
+## What this project is not
+
+It is a model, checked against a simulation, run on a desktop. It has no
+hardware, no sensor noise, no dead time, no bus ripple, no encoder quantisation
+and no `.zcos` file. The delay is a constant taken from a document about the twin,
+not from a measurement of a converter. Every number on this page is a prediction
+about a model, and the parts of the model that a real joint would test are the
+ones that are missing.
