@@ -30,6 +30,10 @@ from model.plant import load_params  # noqa: E402
 STEP_RAD = 0.2
 DURATION_S = 0.6
 LOG_S = 2e-4
+# A step counts as settled only if it stays inside the band for the last 100 ms.
+# Without that hold, a limit cycle that crosses the band on its last sample is
+# reported as settled, which it is not.
+HOLD_S = 0.1
 
 
 def measure(trace: list[Sample], step: float = STEP_RAD) -> dict[str, float]:
@@ -42,9 +46,10 @@ def measure(trace: list[Sample], step: float = STEP_RAD) -> dict[str, float]:
         "final_error_rad": abs(step - final),
         "overshoot_pct": (peak - step) / step * 100.0,
         "settled_ms": settled * 1e3,
-        # Nothing is "settled" if it is still outside the band at the end, so
-        # the column says so instead of printing the last sample time.
-        "settled": 0.0 if settled >= DURATION_S - LOG_S else 1.0,
+        # Nothing is "settled" if it is still outside the band, and nothing is
+        # settled if it only got inside for the last few samples either, so the
+        # column says "never" instead of printing a time near the end.
+        "settled": settled <= DURATION_S - HOLD_S,
         "peak_iq_a": max(abs(s.iq_a) for s in trace),
         "peak_id_a": max(abs(s.id_a) for s in trace),
         "peak_voltage_v": max(math.hypot(s.voltage_d_v, s.voltage_q_v) for s in trace),

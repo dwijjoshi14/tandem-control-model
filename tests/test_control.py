@@ -235,6 +235,53 @@ class TwinGainsTest(unittest.TestCase):
         self.assertLess((peak - POSITION_STEP_RAD) / POSITION_STEP_RAD, 0.02)
 
 
+class DelayMarginTest(unittest.TestCase):
+    """Day 5: the delay margin belongs to the current loop, not to the plant.
+
+    Day 4 found the cascade holding to 2 windows and failing at 3. Its note
+    blamed the current loop and printed the delay's phase lag as 0.14 rad, which
+    is out by a factor of ten. These tests pin the arithmetic and then check the
+    claim the arithmetic makes: at the same 150 us of delay, the loop settles
+    with a slower current loop and does not with a faster one.
+    """
+
+    DURATION_S = 0.6
+    HOLD_S = 0.1
+
+    @classmethod
+    def _settles(cls, trace: list) -> bool:
+        band = 0.02 * POSITION_STEP_RAD
+        outside = [s.time_s for s in trace if abs(s.theta_rad - POSITION_STEP_RAD) > band]
+        settled = max(outside) if outside else 0.0
+        return settled <= cls.DURATION_S - cls.HOLD_S
+
+    def test_the_delay_phase_at_three_windows_is_what_the_current_loop_cannot_take(self) -> None:
+        design_lag_deg = math.degrees(2.0 * math.pi * 1500.0 * 3 * TRANSPORT_DELAY_S)
+        twin_lag_deg = math.degrees(2.0 * math.pi * 1000.0 * 3 * TRANSPORT_DELAY_S)
+        self.assertAlmostEqual(design_lag_deg, 81.0, delta=0.5)
+        self.assertAlmostEqual(twin_lag_deg, 54.0, delta=0.5)
+        # The plant takes 90 degrees at the crossover of a loop built as wc/s, so
+        # 81 of them leaves 9 and 54 leaves 36.
+        self.assertAlmostEqual(90.0 - design_lag_deg, 9.0, delta=0.5)
+
+    def test_a_slower_current_loop_holds_at_three_windows(self) -> None:
+        params = load_params()
+        slow = CascadeLoop(params, CascadeGains.from_design(params, current_bandwidth_hz=1200.0),
+                           transport_delay_s=3 * TRANSPORT_DELAY_S)
+        fast = CascadeLoop(params, CascadeGains.from_design(params, current_bandwidth_hz=1500.0),
+                           transport_delay_s=3 * TRANSPORT_DELAY_S)
+        self.assertTrue(self._settles(slow.run(POSITION_STEP_RAD, self.DURATION_S, 2e-4)))
+        self.assertFalse(self._settles(fast.run(POSITION_STEP_RAD, self.DURATION_S, 2e-4)))
+
+    def test_the_twin_gains_hold_one_more_window_than_the_design_gains(self) -> None:
+        params = load_params()
+        twin = CascadeGains.from_twin(params)
+        four = CascadeLoop(params, twin, transport_delay_s=4 * TRANSPORT_DELAY_S)
+        five = CascadeLoop(params, twin, transport_delay_s=5 * TRANSPORT_DELAY_S)
+        self.assertTrue(self._settles(four.run(POSITION_STEP_RAD, self.DURATION_S, 2e-4)))
+        self.assertFalse(self._settles(five.run(POSITION_STEP_RAD, self.DURATION_S, 2e-4)))
+
+
 class FixtureThroughTheLoopTest(unittest.TestCase):
     def test_the_loop_with_the_controller_bypassed_reproduces_the_twin(self) -> None:
         rows = read_fixture(ROOT / "data" / "twin_open_loop.csv")
