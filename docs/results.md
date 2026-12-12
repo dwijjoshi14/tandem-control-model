@@ -62,7 +62,7 @@ window, and compares it with the twin and with the phase plant.
 | Samples compared | 80, one every 250 us |
 | Phase A current, rms error against the twin | 1.97e-03 A |
 | Phase A current, peak error against the twin | 7.54e-03 A |
-| Phase B current, peak error | 6.13e-03 A |
+| Phase B, peak error | 6.13e-03 A |
 | Speed, peak error | 1.57e-01 rad/s |
 | Angle, peak error | 1.83e-04 rad |
 
@@ -284,8 +284,11 @@ voltage stays clipped. The twin's own chain is 50 us, so it has one window of
 margin in hand, not two.
 
 That margin is a property of these gains, not of the plant. The current loop is
-the one that turns first: at 1.5 kHz crossover, 150 us is 0.14 rad of phase, and
-the voltage limit is what the failure then leans on.
+the one that turns first: at 1.5 kHz crossover, 150 us is 1.41 rad of phase, 81
+of the 90 degrees the plant already takes there, and the voltage limit is what
+the failure then leans on. This paragraph first printed 0.14 rad. Day 5 checked
+the arithmetic and corrected it; the conclusion held, and
+`tools/delay_margin.py` now prints the table it came from.
 
 ### The diagram, rebuilt with both blocks
 
@@ -334,3 +337,145 @@ two models would fail, not where these numbers landed.
 - Nothing here is measured on hardware. A 0.2 rad step in a model, with a delay
   taken from a document about a simulation and not from a measurement of a
   converter, is a prediction about a model.
+
+## Day 5, 2026-12-12
+
+### The day 4 note, checked
+
+Day 4 ended with one sentence that had not been tested: the current loop is the
+one that turns at 3 windows of delay. It also had a number that was wrong. It put
+the delay's phase lag at 150 us and 1.5 kHz at 0.14 rad, which is ten times too
+small; the true value is 1.41 rad, 81 degrees. The conclusion happened to hold,
+but only the arithmetic below shows that it does.
+
+A loop built as `wc/s` has 90 degrees of phase at its crossover, so what the
+delay adds comes straight off the margin:
+
+| Loop | Crossover | 1 window | 2 windows | 3 windows |
+| --- | --- | --- | --- | --- |
+| current, design | 1.5 kHz | 27.0 deg lag, 63 left | 54.0 deg, 36 left | 81.0 deg, 9 left |
+| current, twin | 1.0 kHz | 18.0 deg lag, 72 left | 36.0 deg, 54 left | 54.0 deg, 36 left |
+| velocity, design | 40 Hz | 0.7 deg lag | 1.4 deg | 2.2 deg |
+| position, design | 15.6 Hz | 0.3 deg lag | 0.6 deg | 0.8 deg |
+
+At 3 windows the two outer loops have lost less than 3 degrees. The current loop
+has lost 81 of the 90 it had, and the twin's current loop, half the bandwidth,
+has lost 54. That is arithmetic on the design, not a measurement of the loop, so
+the next two tables check it.
+
+### The same 150 us, one gain changed
+
+`tools/delay_margin.py`, design gains, 150 us of delay, the speed and position
+gains held at their design values and only the current crossover moved:
+
+| Current crossover | kp V/A | ki V/(A s) | Overshoot | Settled to 2 pct | Peak iq | Peak v |
+| --- | --- | --- | --- | --- | --- | --- |
+| 300 Hz | 0.4825 | 548.5 | 1.48 percent | 21.4 ms | 0.207 A | 0.465 V |
+| 600 Hz | 0.9651 | 1097.0 | 1.69 percent | 22.0 ms | 0.272 A | 0.448 V |
+| 900 Hz | 1.4476 | 1645.6 | 1.76 percent | 22.2 ms | 0.329 A | 0.453 V |
+| 1200 Hz | 1.9302 | 2194.1 | 1.79 percent | 22.2 ms | 0.429 A | 0.533 V |
+| 1500 Hz | 2.4127 | 2742.6 | 70.04 percent | never | 9.480 A | 20.785 V |
+| 1800 Hz | 2.8953 | 3291.1 | 27.54 percent | never | 9.544 A | 20.785 V |
+
+One number changed between rows and it decided the step. The knee sits between
+1.2 and 1.5 kHz, which is where the delay takes the margin from 25 degrees to 9.
+So the current loop is the one that fails, and the day 4 sentence is right even
+though its arithmetic was not.
+
+### What the failure looks like
+
+The gain set matters as much as the plant: the twin's own gains hold where the
+design ones do not.
+
+| Gains | Windows | Overshoot | Settled | Peak iq | Peak v | Residue |
+| --- | --- | --- | --- | --- | --- | --- |
+| design | 2 | 1.81 percent | 22.2 ms | 0.353 A | 0.697 V | none |
+| design | 3 | 70.04 percent | never | 9.480 A | 20.785 V | 35.6 Hz, irregular |
+| design | 4 | 49.05 percent | never | 11.818 A | 20.785 V | 51.1 Hz, irregular |
+| design | 5 | 31.58 percent | never | 15.482 A | 20.785 V | 196.8 Hz, irregular |
+| twin | 2 | none above reference | 25.2 ms | 1.300 A | 1.939 V | none |
+| twin | 3 | none above reference | 25.2 ms | 1.514 A | 1.845 V | none |
+| twin | 4 | none above reference | 25.2 ms | 1.875 A | 2.128 V | none |
+| twin | 5 | 53.92 percent | never | 14.544 A | 20.785 V | 155.6 Hz, irregular |
+
+The residue is counted from zero crossings over the last 450 ms of the run. It
+is not the 1.5 kHz crossover and it is not stable from one window count to the
+next, because the voltage is on its limit for most of the cycle. This is a
+clipped limit cycle, not the inner loop ringing at its own frequency. Its onset
+is set by the current loop's phase margin, which is what the sweep above shows.
+
+One measurement rule came out of this table. The swept runs first counted a step
+as settled whenever the last sample outside the 2 percent band was before the end
+of the run, so a limit cycle that crossed the band on its final sample passed:
+the twin at 6 windows was reported as settled at 599.4 ms. All three tools now
+require the loop to stay inside the band for the last 100 ms. The numbers above
+are under that rule.
+
+### The diagram on the twin's gains
+
+`xcos/build_tandem_joint.sce` now builds its block list once inside a loop over
+two gain sets, so the design diagram and the twin diagram cannot differ except in
+those numbers. Both are 50 blocks and 69 links. Both are saved, reloaded and
+simulated by the Xcos solver at a 1 us maximum step.
+
+| Metric | Xcos, twin gains | Python, twin gains | Gap |
+| --- | --- | --- | --- |
+| Final position | 0.200000 rad | 0.200000 rad | 7.75e-14 rad |
+| Overshoot | 0.0000 percent | 0.0000 percent | 3.87e-11 percent |
+| Settled to 2 percent | 25.0 ms | 25.0 ms | under one grid step |
+| Peak q current on this grid | 0.169991 A | 0.169823 A | 1.68e-04 A |
+| Peak q voltage | 0.675057 V | 0.675040 V | 1.65e-05 V |
+
+Worst sample by sample difference over the 120 shared rows: 6.05e-06 rad of
+position, 4.35e-03 rad/s of speed, 1.68e-04 A of q current and 1.19e-04 V of q
+voltage. The q current number is larger than the design diagram's 8.74e-06 A for
+a reason that is in the sampling and not in the model: the twin loop peaks at
+1.02 A instead of 0.30 A, the spike is narrower relative to its height, and a
+5 ms grid therefore catches a different part of it in each tool. The design
+diagram's bars are unchanged from day 4 and the twin's are set at twice these
+numbers.
+
+The README said on day 4 that the diagram ran on the twin's gains. It did not;
+the script used the design gains and the sentence was wrong. Day 5 made the
+sentence true rather than deleting it, and `tests/test_xcos.py` now reads the
+five twin constants out of the Scilab file and compares them with
+`model/control.py`, so the two cannot drift apart again.
+
+### The figure
+
+`tools/make_figures.py` writes `docs/figures/step_response.svg`, 980 by 720, in
+plain Python: no matplotlib, no numpy, no screenshot. Three panels, all computed
+from the model when it runs:
+
+- the 0.2 rad step for both gain sets, with the design diagram's 5 ms samples
+  drawn on top of the Python curve they are compared with;
+- time to settle against delay in whole windows, with the window counts that
+  never settle marked on the axis, which is where 2 against 4 comes from;
+- time to settle against current crossover at 150 us, which is the picture of the
+  table above.
+
+CI regenerates the file and fails if it differs from the commit, so the figure
+cannot show numbers the model no longer produces.
+
+### What day 5 does not show, and what the project ends without
+
+- The figure is a picture of the model. It is not a plot of anything measured.
+- The delay is still one constant 50 us taken from the twin's own timing note.
+  The twin's chain is 25 to 75 us depending on where the sample lands, and the
+  sweep is in 50 us steps, so it brackets that spread but does not resolve it.
+- No noise, jitter, dead time, bus ripple or encoder quantisation anywhere, in
+  the loop or in the diagram. The twin has all five, and its own limit cycle
+  starts earlier than 150 us because of them. This model's margin is the margin
+  of four clean equations.
+- The diagram still has no current limit, no voltage circle and no anti wind up,
+  and it does not take the feed forward out of the PI budget. None of that acts
+  in a 0.2 rad step at 0.44 V.
+- The block layout has never been looked at. There is no editor and no display in
+  the container that built it, so the positions in the script are unverified.
+- The current clamp is on the reference, not the phase current, and a 0.05 A
+  clamp measures 0.0603 A during the transient.
+- No hardware. Not one line of this repository has run on the joint.
+
+The project is software complete here. What a bench would add is the list above,
+and the first thing it would show is that the 50 us and the 150 us are both
+optimistic.
