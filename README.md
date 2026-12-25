@@ -25,11 +25,11 @@ this page has been measured on a motor.
 
 ## Live demo
 
-There is no browser demo. The real model runs in Python and Scilab Xcos, which need desktop installs, and the Xcos diagram is generated from `xcos/build_tandem_joint.sce`. The story page keeps a hand drawn block diagram labelled INTERACTIVE MODEL because it shows the cascade at a glance.
+[Run the live panel](https://dwijjoshi14.github.io/demos/tandem-control-model/). It is a browser port of `model/control.py` and the dq plant: change the gains or load the shared Tandem capture and the step response, settling time, overshoot, peak current and peak voltage recompute live. The standalone page and its shared capture file are in [`demo/`](demo/).
 
-- **What is real:** the Python model, controller blocks and the Xcos diagram built from code; `python3 -m unittest discover -s tests -v` runs 68 tests, and the Xcos diagram agrees with the Python run to 1.0e-05 rad of position.
-- **What is simulated:** everything here is a simulation of a model, not a motor measurement. The delay is a constant taken from the twin, not measured on a converter.
-- **How to run:** the commands under Run it below work with Python 3.12 and the standard library; the Xcos diagram needs Scilab 6.1.
+- **What is real:** the Python model, controller blocks and the Xcos diagram built from code; `python3 -m unittest discover -s tests -v` runs 68 tests, and the Xcos diagram agrees with the Python run to 1.0e-05 rad of position. The live panel is a browser port of that same cascade and plant.
+- **What is simulated:** everything here and in the browser panel is a simulation of the twin's joint, not a motor measurement. The delay is a constant taken from the twin, not measured on a converter.
+- **How to run:** the commands under Run it below work with Python 3.12 and the standard library; the Xcos diagram needs Scilab 6.1. The browser panel opens from the link above or from `demo/tandem-control-model/index.html` served as a static file.
 
 Story page: https://dwijjoshi14.github.io/#/work/tandem-control-model · Portfolio: https://dwijjoshi14.github.io/
 
