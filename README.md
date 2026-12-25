@@ -23,6 +23,16 @@ What is still missing is the diagram editor, the `.zcos` writer and hardware:
 the saved file is Xcos's HDF5 container and not a `.zcos` zip, and nothing on
 this page has been measured on a motor.
 
+## Live demo
+
+There is no browser demo. The real model runs in Python and Scilab Xcos, which need desktop installs, and the Xcos diagram is generated from `xcos/build_tandem_joint.sce`. The story page keeps a hand drawn block diagram labelled INTERACTIVE MODEL because it shows the cascade at a glance.
+
+- **What is real:** the Python model, controller blocks and the Xcos diagram built from code; `python3 -m unittest discover -s tests -v` runs 68 tests, and the Xcos diagram agrees with the Python run to 1.0e-05 rad of position.
+- **What is simulated:** everything here is a simulation of a model, not a motor measurement. The delay is a constant taken from the twin, not measured on a converter.
+- **How to run:** the commands under Run it below work with Python 3.12 and the standard library; the Xcos diagram needs Scilab 6.1.
+
+Story page: https://dwijjoshi14.github.io/#/work/tandem-control-model · Portfolio: https://dwijjoshi14.github.io/
+
 ## What is here
 
 | Path | What it is |
