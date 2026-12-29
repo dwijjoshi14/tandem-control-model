@@ -17,6 +17,15 @@ matching Python run to 1.0e-05 rad of position.
 ![The 0.2 rad position step on both gain sets, what the delay costs, and which loop turns at 150 us](docs/figures/step_response.svg)
 
 The figure is written by `tools/make_figures.py`, which needs nothing but Python.
+
+![Current loop Bode plot: magnitude and phase for the design and twin gains, with the 50 us delay](docs/figures/current_loop_bode.svg)
+
+The Bode plot is the current loop on its own, `(kp + ki/s) / (R + sL)` with
+the 50 us transport delay, for both gain sets. Without the delay the phase
+sits at -90 degrees because the PI zero cancels the winding pole; the delay
+is what leaves 63 degrees of margin at the design crossover of 1.5 kHz and
+72 degrees at the twin's 1.0 kHz. `python3 tools/make_bode.py` rewrites it,
+standard library only, and `tests/test_bode.py` pins those four numbers.
 CI regenerates it and fails if the committed file has drifted.
 
 What is still missing is the diagram editor, the `.zcos` writer and hardware:
@@ -27,7 +36,7 @@ this page has been measured on a motor.
 
 [Run the live panel](https://dwijjoshi14.github.io/demos/tandem-control-model/). It is a browser port of `model/control.py` and the dq plant: change the gains or load the shared Tandem capture and the step response, settling time, overshoot, peak current and peak voltage recompute live. The standalone page and its shared capture file are in [`demo/`](demo/).
 
-- **What is real:** the Python model, controller blocks and the Xcos diagram built from code; `python3 -m unittest discover -s tests -v` runs 68 tests, and the Xcos diagram agrees with the Python run to 1.0e-05 rad of position. The live panel is a browser port of that same cascade and plant.
+- **What is real:** the Python model, controller blocks and the Xcos diagram built from code; `python3 -m unittest discover -s tests -v` runs 69 tests, and the Xcos diagram agrees with the Python run to 1.0e-05 rad of position. The live panel is a browser port of that same cascade and plant.
 - **What is simulated:** everything here and in the browser panel is a simulation of the twin's joint, not a motor measurement. The delay is a constant taken from the twin, not measured on a converter.
 - **How to run:** the commands under Run it below work with Python 3.12 and the standard library; the Xcos diagram needs Scilab 6.1. The browser panel opens from the link above or from `demo/tandem-control-model/index.html` served as a static file.
 
@@ -50,12 +59,13 @@ Story page: https://dwijjoshi14.github.io/#/work/tandem-control-model · Portfol
 | `tools/sweep_delay.py` | what the delay and the feed forward each do, and the delay margin |
 | `tools/delay_margin.py` | which loop the delay turns, and at how many windows |
 | `tools/make_figures.py` | writes `docs/figures/step_response.svg`, standard library only |
+| `tools/make_bode.py` | writes `docs/figures/current_loop_bode.svg`, standard library only |
 | `xcos/build_tandem_joint.sce` | builds both diagrams, saves them, runs them, writes the CSVs |
 | `xcos/tandem_joint.sod`, `xcos/tandem_joint_twin.sod` | the diagrams as Xcos saves them, written by the script, not committed |
 | `data/xcos_step.csv` | the design-gain diagram's step response, one row per 5 ms |
 | `data/xcos_step_twin.csv` | the twin-gain diagram's step response, same grid |
 | `tools/compare_xcos.py` | each diagram against the Python model, sample by sample |
-| `tests/` | 68 tests: identities, block arithmetic, the delay, the feed forward, the gains, the margin, the fixtures, the loops, both diagrams, the figure |
+| `tests/` | 69 tests: identities, block arithmetic, the delay, the feed forward, the gains, the margin, the fixtures, the loops, both diagrams, the figure |
 | `docs/results.md` | what the numbers are, and what they are not |
 
 ## Five checks, in order of strength
@@ -184,6 +194,7 @@ python3 tools/sweep_delay.py
 python3 tools/delay_margin.py
 python3 tools/compare_xcos.py
 python3 tools/make_figures.py
+python3 tools/make_bode.py
 ```
 
 The block diagram needs Scilab 6.1 with the Xcos module, no display and no
