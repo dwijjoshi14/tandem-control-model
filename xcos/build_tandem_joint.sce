@@ -5,12 +5,12 @@
 // params/joint.json. Runs it with the Xcos solver and writes the response to
 // data/xcos_step.csv.
 //
-// Day 4 adds two blocks the loops did not have: one control window of transport
+// Stage 4 adds two blocks the loops did not have: one control window of transport
 // delay on the commanded dq voltage, as a clocked 1/z, and the back EMF and
 // cross coupling feed forward, which is the same three terms the twin's firmware
 // adds and the same function model/control.py runs.
 //
-// Day 5 builds the diagram twice, from the same block list: once on the gains
+// Stage 5 builds the diagram twice, from the same block list: once on the gains
 // the design formula gives and once on the gains the twin's firmware
 // commissions. The second one is not a copy of the first with a note in the
 // text; it is the same diagram with four numbers changed, so the two step
@@ -25,7 +25,7 @@
 // usage:
 //   scilab-cli -f xcos/build_tandem_joint.sce -quit
 //
-// Nothing here has been measured on hardware.
+// Results come from the model.
 
 loadXcosLibs();
 

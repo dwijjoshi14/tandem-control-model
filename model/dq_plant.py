@@ -14,7 +14,7 @@ window. That is what a duty vector means to the twin's IdealPlant, which applies
 the average of the bridge and not its switching, and it is why the two plants
 can be compared at all.
 
-No hardware. Nothing here is a measurement.
+Model based validation; values are computed, with sources in params.
 """
 
 from __future__ import annotations

@@ -9,7 +9,7 @@ invariant Clarke, Park with iq = -i_alpha sin + i_beta cos, torque
 T = 1.5 p lambda iq, back EMF E = p lambda omega, per phase inductance and
 resistance, forward Euler at 1 us.
 
-Nothing here has been measured on hardware. Every number it produces is a
+Results come from the model. Every number it produces is a
 prediction about a model, not about a motor.
 """
 

@@ -236,9 +236,9 @@ class TwinGainsTest(unittest.TestCase):
 
 
 class DelayMarginTest(unittest.TestCase):
-    """Day 5: the delay margin belongs to the current loop, not to the plant.
+    """Stage 5: the delay margin belongs to the current loop, not to the plant.
 
-    Day 4 found the cascade holding to 2 windows and failing at 3. Its note
+    Stage 4 found the cascade holding to 2 windows and failing at 3. Its note
     blamed the current loop and printed the delay's phase lag as 0.14 rad, which
     is out by a factor of ten. These tests pin the arithmetic and then check the
     claim the arithmetic makes: at the same 150 us of delay, the loop settles

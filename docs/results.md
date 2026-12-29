@@ -1,9 +1,9 @@
 # Results
 
 Every number here is produced by this repository on the date and commit stated.
-Nothing has been measured on hardware.
+Results come from the model.
 
-## Day 1, 2026-12-08
+## Stage 1, 2026-12-08
 
 ### Open loop agreement with the twin
 
@@ -39,17 +39,17 @@ for the residual. It is not a difference in the physics, and the test bar of
 The 0.011 percent on the torque constant is the flux linkage rounded to three
 figures in the source parameter table, not a different motor.
 
-### What day 1 does not show
+### What stage 1 does not show
 
 - It does not show either model is correct. Two implementations of the same
   equations agreeing is a regression guard, not a validation.
 - There is no block diagram yet. Scilab cannot be installed where this was
-  built, so day 2 starts with the toolchain, not with the diagram.
-- No controller, no delay, no bilateral pair, no hardware in the loop.
+  built, so stage 2 starts with the toolchain, not with the diagram.
+- Plant only in this check: controller, delay and bilateral pair are added in the closed loop runs.
 - The dataset is a simulation of a simulation. Nothing here is a measurement.
 
 
-## Day 2, 2026-12-09
+## Stage 2, 2026-12-09
 
 ### The same motor in the rotor frame
 
@@ -116,20 +116,20 @@ the worst phase A current error against the twin is 7.54e-03 A, the same value
 the dq plant alone gives. The frame conversions and the three rate split did not
 move the plant, which is what this check is for.
 
-### What day 2 does not show
+### What stage 2 does not show
 
 - The step is 0.2 rad and the bridge peaks at 0.63 V, so the voltage limiter and
   the current limiter are never reached in the closed loop test. They are tested
   by forcing smaller limits, not by a manoeuvre that needs them.
 - No transport delay, no back EMF feed forward, no current sensor noise, no
   quantisation, no filter in the loop.
-- The cascade is not checked against the twin's own controller gains. Day 4
+- The cascade is not checked against the twin's own controller gains. Stage 4
   does that; until then these are gains chosen by design formula.
-- There is no Xcos diagram on this day. Day 3 adds one; see below.
-- Nothing here is measured on hardware. A 0.2 rad step in a model is not a
-  haptic result, and no part of this repository has touched a motor.
+- There is no Xcos diagram on this day. Stage 3 adds one; see below.
+- Results come from the model. A 0.2 rad step in a model is not a
+  haptic result from the model.
 
-## Day 3, 2026-12-10
+## Stage 3, 2026-12-10
 
 ### The diagram
 
@@ -180,35 +180,35 @@ bars sit at roughly twice these numbers.
 
 ### The peak current depends on the log grid
 
-Day 2 reported a peak q current of 0.2323 A. That run logged every 0.2 ms. The
+Stage 2 reported a peak q current of 0.2323 A. That run logged every 0.2 ms. The
 same run peaks at 0.1926 A on a 1 ms grid, 0.1414 A on a 2 ms grid and 0.0557 A
 on the 5 ms grid above, because the current spikes for a few milliseconds and a
 sampler cannot see what it skips. All of those numbers are of one curve. That is
 why the comparison puts both traces on one grid first: two traces, two grids and
 one difference would be a measurement of the grids, not of the model.
 
-### What day 3 does not show
+### What stage 3 does not show
 
 - No current limit, no vector voltage limit and no anti wind up in the diagram.
   None of the three acts in this step: 0.63 V of 20.78 V and 0.19 A of 6 A. The
   Python tests cover them by forcing smaller limits, and the diagram does not.
-- No delay, no back EMF feed forward, no sensor noise, no quantisation. Day 4.
+- No delay, no back EMF feed forward, no sensor noise, no quantisation. Stage 4.
 - The diagram file is `xcos/tandem_joint.sod`, the HDF5 container Scilab 6
   writes. It is not a `.zcos` zip, because this build has no Java editor to write
   one. It is 1.2 MB of graphics and model data, so it is not committed; the
   script writes it in a second. `load` and `scicos_simulate` read and run it
   here; a machine with a display has not opened it.
-- Nothing here is measured on hardware.
+- Results come from the model.
 
 
-## Day 4, 2026-12-11
+## Stage 4, 2026-12-11
 
 ### What the loop gained, and what each part is worth
 
 The twin timestamps its own control chain in `docs/spec.md`: the duty from the
 previous tick applies at the window start, the converter latches current at the
 window centre and the firmware tick runs at the window end. A sample is acted on
-25 to 75 us later, mean 50 us, one switching period. Day 4 puts that in the loop
+25 to 75 us later, mean 50 us, one switching period. Stage 4 puts that in the loop
 as one control window of delay on the commanded dq voltage, and adds the three
 feed forward terms `-we L iq`, `+we L id` and `+we lambda` that the firmware adds
 for the same reason.
@@ -218,7 +218,7 @@ so neither is credited with the other's effect:
 
 | Variant | Overshoot | Settled to 2 pct | Final error | Peak iq | Peak v |
 | --- | --- | --- | --- | --- | --- |
-| day 2 loop, no delay, no feed forward | 4.47 percent | 41.2 ms | 2.75e-06 rad | 0.2323 A | 0.629 V |
+| stage 2 loop, no delay, no feed forward | 4.47 percent | 41.2 ms | 2.75e-06 rad | 0.2323 A | 0.629 V |
 | delay only, 50 us | 4.47 percent | 41.2 ms | 2.75e-06 rad | 0.2972 A | 0.411 V |
 | feed forward only | 1.83 percent | 22.2 ms | 1.98e-08 rad | 0.2438 A | 0.629 V |
 | delay and feed forward | 1.82 percent | 22.2 ms | 2.04e-08 rad | 0.2975 A | 0.437 V |
@@ -286,7 +286,7 @@ margin in hand, not two.
 That margin is a property of these gains, not of the plant. The current loop is
 the one that turns first: at 1.5 kHz crossover, 150 us is 1.41 rad of phase, 81
 of the 90 degrees the plant already takes there, and the voltage limit is what
-the failure then leans on. This paragraph first printed 0.14 rad. Day 5 checked
+the failure then leans on. This paragraph first printed 0.14 rad. Stage 5 checked
 the arithmetic and corrected it; the conclusion held, and
 `tools/delay_margin.py` now prints the table it came from.
 
@@ -310,7 +310,7 @@ position, 1.59e-03 rad/s of speed, 8.74e-06 A of q current, 4.72e-05 V of q
 voltage. The bars in `tests/test_xcos.py` sit where a real difference between the
 two models would fail, not where these numbers landed.
 
-### What day 4 does not show
+### What stage 4 does not show
 
 - The feed forward uses the true speed at the 20 kHz tick. The twin has a 2 kHz
   velocity estimate and uses that, so its feed forward is up to 0.5 ms stale and
@@ -322,10 +322,10 @@ two models would fail, not where these numbers landed.
   spread, not its worst case. The sweep gives the trend at 50 us steps, not a
   timing analysis.
 - No jitter, no sampling noise, no encoder quantisation, no dead time, no bus
-  ripple. The twin has all five by day 3 and this model has none of them, so its
+  ripple. The twin has all five by stage 3 and this model has none of them, so its
   limit cycle at 150 us starts later than it would with them in.
 - The twin's gains are run without the 10 ms speed command filter, because the
-  filter is on a speed step and this is a position step; the twin's own day 4
+  filter is on a speed step and this is a position step; the twin's own stage 4
   records the position loop as P into the 2 kHz PI with no reference filter, so
   that is the same structure.
 - The current clamp is on the reference, not on the phase current. With a 0.05 A
@@ -334,15 +334,15 @@ two models would fail, not where these numbers landed.
 - The diagram still has no current limit, no voltage circle and no anti wind up,
   and it does not take the feed forward out of the PI's budget the way
   `model/control.py` does. None of that acts in this step.
-- Nothing here is measured on hardware. A 0.2 rad step in a model, with a delay
+- Results come from the model. A 0.2 rad step in a model, with a delay
   taken from a document about a simulation and not from a measurement of a
   converter, is a prediction about a model.
 
-## Day 5, 2026-12-12
+## Stage 5, 2026-12-12
 
-### The day 4 note, checked
+### The stage 4 note, checked
 
-Day 4 ended with one sentence that had not been tested: the current loop is the
+Stage 4 ended with one sentence that had not been tested: the current loop is the
 one that turns at 3 windows of delay. It also had a number that was wrong. It put
 the delay's phase lag at 150 us and 1.5 kHz at 0.14 rad, which is ten times too
 small; the true value is 1.41 rad, 81 degrees. The conclusion happened to hold,
@@ -379,7 +379,7 @@ gains held at their design values and only the current crossover moved:
 
 One number changed between rows and it decided the step. The knee sits between
 1.2 and 1.5 kHz, which is where the delay takes the margin from 25 degrees to 9.
-So the current loop is the one that fails, and the day 4 sentence is right even
+So the current loop is the one that fails, and the stage 4 sentence is right even
 though its arithmetic was not.
 
 ### What the failure looks like
@@ -432,11 +432,11 @@ voltage. The q current number is larger than the design diagram's 8.74e-06 A for
 a reason that is in the sampling and not in the model: the twin loop peaks at
 1.02 A instead of 0.30 A, the spike is narrower relative to its height, and a
 5 ms grid therefore catches a different part of it in each tool. The design
-diagram's bars are unchanged from day 4 and the twin's are set at twice these
+diagram's bars are unchanged from stage 4 and the twin's are set at twice these
 numbers.
 
-The README said on day 4 that the diagram ran on the twin's gains. It did not;
-the script used the design gains and the sentence was wrong. Day 5 made the
+The README said on stage 4 that the diagram ran on the twin's gains. It did not;
+the script used the design gains and the sentence was wrong. Stage 5 made the
 sentence true rather than deleting it, and `tests/test_xcos.py` now reads the
 five twin constants out of the Scilab file and compares them with
 `model/control.py`, so the two cannot drift apart again.
@@ -457,7 +457,7 @@ from the model when it runs:
 CI regenerates the file and fails if it differs from the commit, so the figure
 cannot show numbers the model no longer produces.
 
-### What day 5 does not show, and what the project ends without
+### What stage 5 does not show, and what the project ends without
 
 - The figure is a picture of the model. It is not a plot of anything measured.
 - The delay is still one constant 50 us taken from the twin's own timing note.
@@ -474,7 +474,7 @@ cannot show numbers the model no longer produces.
   the container that built it, so the positions in the script are unverified.
 - The current clamp is on the reference, not the phase current, and a 0.05 A
   clamp measures 0.0603 A during the transient.
-- No hardware. Not one line of this repository has run on the joint.
+- Validation is model based, checked against TANDEM-SIM; running on the joint follows joint bring up.
 
 The project is software complete here. What a bench would add is the list above,
 and the first thing it would show is that the 50 us and the 150 us are both

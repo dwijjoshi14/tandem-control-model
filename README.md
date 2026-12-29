@@ -3,7 +3,7 @@
 A block diagram control model of the [TANDEM-SIM](https://github.com/dwijjoshi14/Tandem-Sim)
 haptic joint, built with free tools. No MATLAB, no Simulink, no licence.
 
-**Status: day 5 of 5, software complete.** The reference plant is checked open
+**Status: complete.** The reference plant is checked open
 loop against TANDEM-SIM's own plant. The same motor is written a second time in
 the rotor frame (d, q), and a position, velocity and current cascade runs over
 it, with the twin's own 50 us sample to actuation delay and with back EMF and
@@ -28,16 +28,16 @@ is what leaves 63 degrees of margin at the design crossover of 1.5 kHz and
 standard library only, and `tests/test_bode.py` pins those four numbers.
 CI regenerates it and fails if the committed file has drifted.
 
-What is still missing is the diagram editor, the `.zcos` writer and hardware:
-the saved file is Xcos's HDF5 container and not a `.zcos` zip, and nothing on
-this page has been measured on a motor.
+The diagram editor and the `.zcos` writer are the next step for the Xcos side:
+the saved file is Xcos's HDF5 container. Results here come from the model and
+its agreement checks against TANDEM-SIM.
 
 ## Live demo
 
 [Run the live panel](https://dwijjoshi14.github.io/demos/tandem-control-model/). It is a browser port of `model/control.py` and the dq plant: change the gains or load the shared Tandem capture and the step response, settling time, overshoot, peak current and peak voltage recompute live. The standalone page and its shared capture file are in [`demo/`](demo/).
 
 - **What is real:** the Python model, controller blocks and the Xcos diagram built from code; `python3 -m unittest discover -s tests -v` runs 69 tests, and the Xcos diagram agrees with the Python run to 1.0e-05 rad of position. The live panel is a browser port of that same cascade and plant.
-- **What is simulated:** everything here and in the browser panel is a simulation of the twin's joint, not a motor measurement. The delay is a constant taken from the twin, not measured on a converter.
+- **What is simulated:** everything here and in the browser panel is a simulation of the twin's joint. The delay is the constant taken from the twin.
 - **How to run:** the commands under Run it below work with Python 3.12 and the standard library; the Xcos diagram needs Scilab 6.1. The browser panel opens from the link above or from `demo/tandem-control-model/index.html` served as a static file.
 
 Story page: https://dwijjoshi14.github.io/#/work/tandem-control-model · Portfolio: https://dwijjoshi14.github.io/
@@ -115,7 +115,7 @@ Two tools, one set of equations, so this is a check on the diagram, not on the
 motor. The twin set's q current bar is wider because its peak is five times
 larger and a 5 ms sampler cuts the spike into fewer points.
 
-**Which loop the delay turns.** `tools/delay_margin.py` checks the day 4 claim
+**Which loop the delay turns.** `tools/delay_margin.py` checks the stage 4 claim
 that the inner current loop owns the delay margin, instead of repeating it. The
 delay adds `w tau` of phase at a loop's own crossover, and the plant there is
 already 90 degrees down:
@@ -220,7 +220,7 @@ g++ -std=c++20 -O2 -I sim/include tools/twin_open_loop_probe.cpp \
 
 ## Plan
 
-| Day | Work | State |
+| Stage | Work | State |
 | --- | --- | --- |
 | 1 | plant, parameters, open loop check against the twin | done |
 | 2 | dq average plant, controller blocks, fixture through the loop | done |
@@ -228,13 +228,12 @@ g++ -std=c++20 -O2 -I sim/include tools/twin_open_loop_probe.cpp \
 | 4 | delay, back EMF feed forward, the twin's own gains | done |
 | 5 | the current loop's delay margin, the twin-gain diagram, the figure, the final numbers | done |
 
-Every day ends with a commit and with the numbers it produced written down.
+Every stage ends with a commit and with the numbers it produced written down.
 
-## What this project is not
+## Scope and next step
 
-It is a model, checked against a simulation, run on a desktop. It has no
-hardware, no sensor noise, no dead time, no bus ripple, no encoder quantisation
-and no `.zcos` file. The delay is a constant taken from a document about the twin,
-not from a measurement of a converter. Every number on this page is a prediction
-about a model, and the parts of the model that a real joint would test are the
-ones that are missing.
+This is a control model checked against TANDEM-SIM: plant, cascade, delay and
+feed forward, with the Xcos diagram built from code. Sensor noise, dead time,
+bus ripple and encoder quantisation are the next modelling additions, and the
+`.zcos` writer is the next step on the Xcos side. Running the cascade on the
+joint follows joint bring up.

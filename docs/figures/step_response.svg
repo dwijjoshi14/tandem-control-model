@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="980" height="720" viewBox="0 0 980 720">
 <rect x="0.5" y="0.5" width="979" height="719" fill="#ffffff" stroke="#dcdcdc"/>
-<text x="40.0" y="40.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.0" fill="#1b1b1b" text-anchor="start" font-weight="bold">Tandem joint control model: the 0.2 rad position step, day 5</text>
+<text x="40.0" y="40.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="17.0" fill="#1b1b1b" text-anchor="start" font-weight="bold">Tandem joint control model: the 0.2 rad position step, stage 5</text>
 <text x="40.0" y="60.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="11.5" fill="#5d5d5d" text-anchor="start" font-weight="normal">Same four equations in Python and in Xcos. Simulation of a model, not a measurement of a motor.</text>
 <text x="90.0" y="100.0" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="12.0" fill="#1b1b1b" text-anchor="start" font-weight="bold">position (rad) against time</text>
 <line x1="90.0" y1="110.0" x2="90.0" y2="330.0" stroke="#1b1b1b" stroke-width="1.2"/>

@@ -52,7 +52,7 @@ VARIANTS = (
     Variant("twin", DATA / "xcos_step_twin.csv", "twin"),
 )
 
-CSV_PATH = VARIANTS[0].csv_path  # kept for the day 3 callers
+CSV_PATH = VARIANTS[0].csv_path  # kept for the stage 3 callers
 
 
 @dataclass(frozen=True)

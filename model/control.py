@@ -19,7 +19,7 @@ Gains are designed from the plant values, not tuned by eye:
 Or they are the twin's own gains, in `CascadeGains.from_twin`, so the two
 controllers can be run against the same plant.
 
-Two things the loop now carries that day 2 and day 3 did not:
+Two things the loop now carries that stage 2 and stage 3 did not:
 
 - A transport delay. The twin timestamps its own chain: the duty from the
   previous tick applies at the window start, the converter latches current at

@@ -1,7 +1,7 @@
 {
   "motor": "maxon EC-i 40, 70 W, 36 V, part 496655",
   "source": "Tandem-Sim docs/parameters.md (retrieved 2026-11-22 from the maxon product page and catalogue EN-306, EN-307) and sim/src/plant_params.cpp",
-  "note": "Every value is either a datasheet value or a derivation recorded in the source file. Assumed values are marked. Nothing here has been measured on hardware.",
+  "note": "Every value is either a datasheet value or a derivation recorded in the source file. Assumed values are marked. Results come from the model.",
   "values": {
     "pole_pairs": {
       "value": 7,

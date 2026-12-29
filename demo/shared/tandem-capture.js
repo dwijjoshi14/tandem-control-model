@@ -1,5 +1,5 @@
 /* Shared capture for the Tandem Control Model and Tandem Sim panels.
-   Values come from Tandem-Sim day 6 results at 40 N m/rad and 8 ms of link
+   Values come from Tandem-Sim stage 6 results at 40 N m/rad and 8 ms of link
    delay, and from the twin gain set in tandem-control-model. One file loads
    into both panels so the two pages run the same scenario. The capture is
    the open loop case: passivity is off. Toggle passivity on in Tandem Sim to
@@ -8,7 +8,7 @@ window.TANDEM_CAPTURE = {
   id: "capture-2mrad-8ms-40",
   label: "2 mrad release, 8 ms link, 40 N m/rad",
   short: "2 mrad release, 8 ms link, 40 N m/rad",
-  source: "Tandem-Sim docs/results.md, day 6; twin gains from model/control.py",
+  source: "Tandem-Sim docs/results.md, stage 6; twin gains from model/control.py",
   release_rad: 0.002,
   coupling_nm_per_rad: 40,
   link_delay_ms: 8,

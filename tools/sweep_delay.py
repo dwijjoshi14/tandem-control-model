@@ -1,9 +1,9 @@
-"""Day 4: what the delay, the feed forward and the twin's gains each do.
+"""Stage 4: what the delay, the feed forward and the twin's gains each do.
 
 Two tables, from the same plant and the same 0.2 rad step:
 
 1. Four variants, so each change is attributed and not bundled: no delay and no
-   feed forward (the day 2 loop), delay only, feed forward only, both. Then the
+   feed forward (the stage 2 loop), delay only, feed forward only, both. Then the
    twin's own gains with all of it.
 2. A delay sweep in whole control windows, 0 to 16, which is where this cascade
    stops settling. That number is the delay margin of the loop as it is built,
@@ -67,7 +67,7 @@ def variant_table() -> None:
     design = CascadeGains.from_design(params)
     twin = CascadeGains.from_twin(params)
     rows = [
-        ("day 2 loop: no delay, no ff", run(design, 0.0, False)),
+        ("stage 2 loop: no delay, no ff", run(design, 0.0, False)),
         ("delay 50 us only", run(design, 0.05, False)),
         ("feed forward only", run(design, 0.0, True)),
         ("delay and feed forward", run(design, 0.05, True)),

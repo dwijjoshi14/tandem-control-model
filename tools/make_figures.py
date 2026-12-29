@@ -1,4 +1,4 @@
-"""Day 5: draw the figures in docs/figures from the model, with no libraries.
+"""Stage 5: draw the figures in docs/figures from the model, with no libraries.
 
 Three panels, one file:
 
@@ -182,7 +182,7 @@ def build_svg(params) -> tuple[str, dict[str, float]]:
 
     canvas = Canvas(980, 720)
     canvas.frame()
-    canvas.text(40, 40, "Tandem joint control model: the 0.2 rad position step, day 5", 17, "start", INK, "bold")
+    canvas.text(40, 40, "Tandem joint control model: the 0.2 rad position step, stage 5", 17, "start", INK, "bold")
     canvas.text(40, 60, "Same four equations in Python and in Xcos. Simulation of a model, not a measurement of a motor.",
                 11.5, "start", MUTED)
 

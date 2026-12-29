@@ -7,14 +7,14 @@ Scilab with Xcos for the block diagram, and Python for the numbers that run in
 CI. The page and the README will say Xcos, never Simulink. Calling an Xcos model
 a Simulink model is a claim about a tool nobody used.
 
-## Day 1: nothing could be installed
+## Stage 1: nothing could be installed
 
 - `sudo` is refused (the container runs with `no_new_privileges`), so no system
   package can be installed.
 - The apt lists are empty and refreshing them needs the same root access.
 - Scilab is not on pip.
 
-## Day 2: Scilab installs in userspace, Xcos still does not run
+## Stage 2: Scilab installs in userspace, Xcos still does not run
 
 The official download was tried first:
 
@@ -55,9 +55,9 @@ Writing one by hand and never opening it would be exactly the blind file this
 repository refuses to ship: a diagram that no tool has parsed is a claim, not an
 artefact.
 
-## Day 3: the solver runs without a display after all
+## Stage 3: the solver runs without a display after all
 
-Day 2 stopped one step too early. The editor is missing, but the solver is not,
+Stage 2 stopped one step too early. The editor is missing, but the solver is not,
 and a diagram does not need the editor to exist. Three facts changed the day:
 
 - `scicos_simulate` runs in `scilab-cli` once `loadXcosLibs()` has loaded the
@@ -81,7 +81,7 @@ scilab-cli -f xcos/build_tandem_joint.sce -quit
 
 That prints 42 blocks and 56 links, saves and reloads `xcos/tandem_joint.sod`,
 simulates 0.6 s in about a second and writes `data/xcos_step.csv`. The result is
-in [results.md](results.md), day 3. The `.sod` is 1.2 MB, nearly all of it block
+in [results.md](results.md), stage 3. The `.sod` is 1.2 MB, nearly all of it block
 graphics, so it is a build product and it is gitignored, like a compiled binary.
 The script that makes it is the artefact.
 

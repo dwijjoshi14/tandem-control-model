@@ -6,7 +6,7 @@ solver. CI cannot run Scilab, so the fixture is committed and these tests
 compare it with the Python cascade at the same reference and the same 5 ms grid.
 
 The bars are set where a real difference between the two models would fail, not
-where the numbers happen to land today. With the day 4 delay and feed forward in
+where the numbers happen to land today. With the stage 4 delay and feed forward in
 both, the measured worst case is 1.01e-05 rad on position and 8.7e-06 A on q
 axis current.
 
@@ -107,7 +107,7 @@ class AgreementTest(unittest.TestCase):
 
 
 class TwinGainAgreementTest(unittest.TestCase):
-    """Day 5: the same diagram, rebuilt on the twin's own gains.
+    """Stage 5: the same diagram, rebuilt on the twin's own gains.
 
     The current is four times larger here, so the 5 ms grid cuts the spike into
     fewer samples and the bar on q current is wider than the design set's. The

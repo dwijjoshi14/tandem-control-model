@@ -1,6 +1,6 @@
-"""Day 5: which loop is the one that turns at three control windows of delay.
+"""Stage 5: which loop is the one that turns at three control windows of delay.
 
-Day 4 swept the delay and found that this cascade settles at 2 windows and does
+Stage 4 swept the delay and found that this cascade settles at 2 windows and does
 not at 3. The note in docs/results.md attributed that to the current loop, on
 arithmetic that was wrong by a factor of ten: it printed 0.14 rad where the
 delay is 1.41 rad at the current crossover. This script checks the claim three
