@@ -237,3 +237,9 @@ feed forward, with the Xcos diagram built from code. Sensor noise, dead time,
 bus ripple and encoder quantisation are the next modelling additions, and the
 `.zcos` writer is the next step on the Xcos side. Running the cascade on the
 joint follows joint bring up.
+
+## CAD model and simulation
+
+![Simulation](docs/figures/simulation.gif)
+
+Validated in simulation: 69 tests pass with 1 skipped. The portfolio CAD model is in [`cad/`](cad/): a parametric CadQuery assembly with 58 named parts and 34,080 triangles ([`tandem-control-model.glb`](cad/tandem-control-model.glb), [`tandem-control-model.step.gz`](cad/tandem-control-model.step.gz)), designed, modelled and validated against its intended extents of 360 x 210 x 170 mm.
